@@ -1,3 +1,5 @@
+[Skip to main content](#quarto-content)
+
 # Conterval
 
 Data and AI consulting
@@ -66,10 +68,10 @@ Eight years of daily TSA screenings turned into five planning questions, includi
 
 [All posts →](blog/index.llms.md)
 
+- [2026-11-23 Duckdb group by with null ](blog/duckdb-group-by-with-null/index.llms.md)
 - [2026-07-03 Advanced pivot tables with polars Sometimes group by does the trick](blog/advanced-pivot-tables-in-polars/index.llms.md)
 - [2026-06-09 How the 52-week high/low can guide your investment choice ](blog/52-week-high-and-low/index.llms.md)
 - [2026-06-08 Slicing and dicing pandas & polars dataframes How to select subsets of rows and columns](blog/select-subsets-of-rows-and-columns-pandas-polars/index.llms.md)
-- [2026-05-16 Don't Write Polars Code with a Pandas Accent JORAM MUTENGE](blog/pycon-usa/index.llms.md)
 
 ## Have a data problem worth solving?
 

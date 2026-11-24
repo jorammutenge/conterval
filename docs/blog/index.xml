@@ -9,8 +9,688 @@
 <link>https://www.conterval.com/blog/</link>
 <atom:link href="https://www.conterval.com/blog/index.xml" rel="self" type="application/rss+xml"/>
 <description>Thoughts and practical notes on data and AI.</description>
-<generator>quarto-1.10.19</generator>
-<lastBuildDate>Fri, 03 Jul 2026 05:00:00 GMT</lastBuildDate>
+<generator>quarto-1.11.9</generator>
+<lastBuildDate>Mon, 23 Nov 2026 06:00:00 GMT</lastBuildDate>
+<item>
+  <title>Duckdb group by with null</title>
+  <dc:creator>Joram Mutenge</dc:creator>
+  <link>https://www.conterval.com/blog/duckdb-group-by-with-null/</link>
+  <description><![CDATA[ 
+
+
+
+
+<p>I sometimes use Excel, but only for one-off tasks. Whenever there’s a tool that allows me to analyze Excel data outside a spreadsheet, I prefer to use it. This helps me avoid the ever-so-common copy-paste errors. In this article, I’ll analyze some Excel data using DuckDB. Specifically, I’ll perform <code>GROUP BY</code> operations involving null values. My goal is to address a SQL quirk that you’re likely to encounter.</p>
+<section id="the-dataset" class="level2">
+<h2 data-anchor-id="the-dataset">The dataset</h2>
+<p>To demonstrate this problem, I’ll use a simple dataset containing 20 customers and their sales. It also includes the region where each customer is based and their internal account segment designation:</p>
+<ul>
+<li>Platinum</li>
+<li>Gold</li>
+<li>Silver</li>
+</ul>
+<p>DuckDB can be extended to read Excel files by installing the appropriate extensions. Since the Excel file is stored in a GitHub repository, I’ll need to install two extensions: <code>httpfs</code> and <code>excel</code>. Let’s install and load both.</p>
+<p>I’ll start by installing the extension that allows me to query files hosted elsewhere on the internet.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb1-1">INSTALL httpfs;</span>
+<span id="cb1-2">LOAD httpfs;</span></code></pre></div></div>
+<p>The second extension enables me to query Excel files.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb2-1">INSTALL excel;</span>
+<span id="cb2-2">LOAD excel;</span></code></pre></div></div>
+<p>I’ll check whether both extensions are properly installed.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb3-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb3-2">    extension_name,</span>
+<span id="cb3-3">    loaded,</span>
+<span id="cb3-4">    installed</span>
+<span id="cb3-5"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> duckdb_extensions()</span>
+<span id="cb3-6"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> extension_name <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">IN</span> (<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'httpfs'</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'excel'</span>);</span></code></pre></div></div>
+<pre class="{txt}"><code>┌────────────────┬─────────┬───────────┐
+│ extension_name │ loaded  │ installed │
+│    varchar     │ boolean │  boolean  │
+├────────────────┼─────────┼───────────┤
+│ excel          │ true    │ true      │
+│ httpfs         │ true    │ true      │
+└────────────────┴─────────┴───────────┘</code></pre>
+<p>Now that I have the relevant extensions installed, I can read the data. I’ll create a temporary table called <em>sales</em> to store the data in DuckDB’s in-memory storage.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb5-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">CREATE</span> TEMP <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TABLE</span> sales <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> (</span>
+<span id="cb5-2">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span></span>
+<span id="cb5-3">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> read_xlsx(</span>
+<span id="cb5-4">        <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'https://github.com/chris1610/pbpython/raw/master/data/sales_9_2022.xlsx'</span></span>
+<span id="cb5-5">    )</span>
+<span id="cb5-6">);</span></code></pre></div></div>
+<div class="callout callout-style-default callout-warning callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Warning
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Loading this data may take a little longer than usual. If you don’t see an error message, give it some time. It will eventually load. Mine took a little over five minutes. Loading the file doesn’t take nearly as long when it’s stored on your local drive.</p>
+</div>
+</div>
+<p>Let’s query the entire <em>sales</em> table.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb6-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales;</span></code></pre></div></div>
+<pre class="{txt}"><code>┌─────────────┬────────────────────────────────┬─────────┬──────────┬──────────┐
+│ Customer ID │         Customer Name          │ Region  │ Segment  │  Sales   │
+│   double    │            varchar             │ varchar │ varchar  │  double  │
+├─────────────┼────────────────────────────────┼─────────┼──────────┼──────────┤
+│    740150.0 │ Barton LLC                     │ US      │ Gold     │ 215000.0 │
+│    714466.0 │ Trantow-Barrows                │ EMEA    │ Silver   │ 430000.0 │
+│    218895.0 │ Kulas Inc                      │ EMEA    │ Platinum │ 410000.0 │
+│    307599.0 │ Kassulke, Ondricka and Metz    │ EMEA    │ NULL     │  91000.0 │
+│    412290.0 │ Jerde-Hilpert                  │ EMEA    │ Gold     │ 630000.0 │
+│    729833.0 │ Koepp Ltd                      │ US      │ NULL     │ 230000.0 │
+│    737550.0 │ Fritsch, Russel and Anderson   │ US      │ Gold     │ 630000.0 │
+│    146832.0 │ Kiehn-Spinka                   │ US      │ Silver   │ 615000.0 │
+│    688981.0 │ Keeling LLC                    │ US      │ Platinum │ 515000.0 │
+│    786968.0 │ Frami, Hills and Schmidt       │ US      │ Gold     │ 215000.0 │
+│    239344.0 │ Stokes LLC                     │ US      │ Silver   │ 230000.0 │
+│    672390.0 │ Kuhn-Gusikowski                │ APAC    │ Platinum │ 630000.0 │
+│    141962.0 │ Herman LLC                     │ APAC    │ Gold     │ 215000.0 │
+│    424914.0 │ White-Trantow                  │ US      │ NULL     │ 230000.0 │
+│    527099.0 │ Sanford and Sons               │ US      │ Platinum │ 615000.0 │
+│    642753.0 │ Pollich LLC                    │ US      │ Gold     │ 419000.0 │
+│    383080.0 │ Will LLC                       │ US      │ Silver   │ 415000.0 │
+│    257198.0 │ Cronin, Oberbrunner and Spenc… │ US      │ Platinum │ 425000.0 │
+│    604255.0 │ Halvorson, Crona and Champlin  │ US      │ NULL     │ 430000.0 │
+│    163416.0 │ Purdy-Kunde                    │ APAC    │ Silver   │ 410000.0 │
+└─────────────┴────────────────────────────────┴─────────┴──────────┴──────────┘
+  20 rows                                                            5 columns</code></pre>
+<p>Looking at the data types, I see that the dataset has only one numeric column, <em>Sales</em>. Let’s calculate the total sales.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb8-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb8-2">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(Sales) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> Total_Sales</span>
+<span id="cb8-3"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales;</span></code></pre></div></div>
+<pre class="{txt}"><code>┌────────────────┐
+│  Total_Sales   │
+│     double     │
+├────────────────┤
+│   8000000.0    │
+│ (8.00 million) │
+└────────────────┘</code></pre>
+</section>
+<section id="grouping-the-data" class="level2">
+<h2 data-anchor-id="grouping-the-data">Grouping the data</h2>
+<p>I’ll now perform a simple <code>GROUP BY</code> operation to determine the total sales by region.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb10-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb10-2">    Region,</span>
+<span id="cb10-3">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(Sales) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> Total_Sales</span>
+<span id="cb10-4"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> Sales</span>
+<span id="cb10-5"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">GROUP</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ALL</span></span>
+<span id="cb10-6"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ALL</span>;</span></code></pre></div></div>
+<pre class="{txt}"><code>┌─────────┬─────────────┐
+│ Region  │ Total_Sales │
+│ varchar │   double    │
+├─────────┼─────────────┤
+│ APAC    │   1255000.0 │
+│ EMEA    │   1561000.0 │
+│ US      │   5184000.0 │
+└─────────┴─────────────┘</code></pre>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Tip
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><code>GROUP BY ALL</code> is DuckDB syntax that allows you to group by all non-aggregated columns in the <code>SELECT</code> statement without having to list them individually.</p>
+</div>
+</div>
+<p>Let’s double-check the calculation by adding the totals for the three regions above. I’ll create a common table expression (CTE) using the query above and then sum the values in the <em>Total_Sales</em> column.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb12-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WITH</span> region_sum <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> (</span>
+<span id="cb12-2">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb12-3">        Region,</span>
+<span id="cb12-4">        <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(Sales) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> Total_Sales</span>
+<span id="cb12-5">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> Sales</span>
+<span id="cb12-6">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">GROUP</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ALL</span></span>
+<span id="cb12-7">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ALL</span></span>
+<span id="cb12-8">)</span>
+<span id="cb12-9"></span>
+<span id="cb12-10"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb12-11">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(Total_Sales)</span>
+<span id="cb12-12"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> region_sum;</span></code></pre></div></div>
+<pre class="{txt}"><code>┌──────────────────┐
+│ sum(Total_Sales) │
+│      double      │
+├──────────────────┤
+│    8000000.0     │
+│  (8.00 million)  │
+└──────────────────┘</code></pre>
+<p>The value is still 8 million, so the calculation checks out. I’ll now perform a more complicated <code>GROUP BY</code> operation involving two columns.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb14-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb14-2">    Region,</span>
+<span id="cb14-3">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">Segment</span>,</span>
+<span id="cb14-4">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(Sales) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> Total_Sales</span>
+<span id="cb14-5"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb14-6"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">GROUP</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> Region, <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">Segment</span></span>
+<span id="cb14-7"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> Region, <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">Segment</span>;</span></code></pre></div></div>
+<pre class="{txt}"><code>┌─────────┬──────────┬─────────────┐
+│ Region  │ Segment  │ Total_Sales │
+│ varchar │ varchar  │   double    │
+├─────────┼──────────┼─────────────┤
+│ APAC    │ Gold     │    215000.0 │
+│ APAC    │ Platinum │    630000.0 │
+│ APAC    │ Silver   │    410000.0 │
+│ EMEA    │ Gold     │    630000.0 │
+│ EMEA    │ Platinum │    410000.0 │
+│ EMEA    │ Silver   │    430000.0 │
+│ EMEA    │ NULL     │     91000.0 │
+│ US      │ Gold     │   1479000.0 │
+│ US      │ Platinum │   1555000.0 │
+│ US      │ Silver   │   1260000.0 │
+│ US      │ NULL     │    890000.0 │
+└─────────┴──────────┴─────────────┘
+  11 rows                3 columns</code></pre>
+<p>Looking closely at the result set, I see that some rows have null values in the <em>Segment</em> column. Since null is not a valid segment designation, we may want to exclude these rows from the result set. By default, DuckDB includes null values in its <code>GROUP BY</code> operations. This is a mistake that many people make when working with grouped data.</p>
+<p>Here’s a query that excludes rows with null values in the <em>Segment</em> column.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb16" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb16-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb16-2">    Region,</span>
+<span id="cb16-3">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">Segment</span>,</span>
+<span id="cb16-4">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(Sales) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> Total_Sales</span>
+<span id="cb16-5"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb16-6"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">Segment</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">IS</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">NOT</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">NULL</span></span>
+<span id="cb16-7"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">GROUP</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ALL</span></span>
+<span id="cb16-8"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ALL</span>;</span></code></pre></div></div>
+<pre class="{txt}"><code>┌─────────┬──────────┬─────────────┐
+│ Region  │ Segment  │ Total_Sales │
+│ varchar │ varchar  │   double    │
+├─────────┼──────────┼─────────────┤
+│ APAC    │ Gold     │    215000.0 │
+│ APAC    │ Platinum │    630000.0 │
+│ APAC    │ Silver   │    410000.0 │
+│ EMEA    │ Gold     │    630000.0 │
+│ EMEA    │ Platinum │    410000.0 │
+│ EMEA    │ Silver   │    430000.0 │
+│ US      │ Gold     │   1479000.0 │
+│ US      │ Platinum │   1555000.0 │
+│ US      │ Silver   │   1260000.0 │
+└─────────┴──────────┴─────────────┘</code></pre>
+<p>Notice that the result set no longer contains null values in the <em>Segment</em> column. More importantly, the grand total of <em>Total_Sales</em> is no longer 8 million. Let me demonstrate this with another query. Again, I’ll create a CTE using the query above and then calculate the sum of <em>Total_Sales</em>.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb18" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb18-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WITH</span> sales_by_segment <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> (</span>
+<span id="cb18-2">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb18-3">        Region,</span>
+<span id="cb18-4">        <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">Segment</span>,</span>
+<span id="cb18-5">        <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(Sales) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> Total_Sales</span>
+<span id="cb18-6">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb18-7">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">Segment</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">IS</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">NOT</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">NULL</span></span>
+<span id="cb18-8">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">GROUP</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ALL</span></span>
+<span id="cb18-9">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ALL</span></span>
+<span id="cb18-10">)</span>
+<span id="cb18-11"></span>
+<span id="cb18-12"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb18-13">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(Total_Sales) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> Total_Sales</span>
+<span id="cb18-14"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales_by_segment;</span></code></pre></div></div>
+<pre class="{txt}"><code>┌────────────────┐
+│  Total_Sales   │
+│     double     │
+├────────────────┤
+│   7019000.0    │
+│ (7.02 million) │
+└────────────────┘</code></pre>
+<p>The total is now lower because we’ve excluded the rows with null values in the <em>Segment</em> column. This gives us the total sales for customers with known segment designations. Let’s check which columns contain null values.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb20" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb20-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb20-2">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(<span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">"Customer ID"</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">IS</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">NULL</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> Customer_ID,</span>
+<span id="cb20-3">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(<span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">"Customer Name"</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">IS</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">NULL</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> Customer_Name,</span>
+<span id="cb20-4">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(Region <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">IS</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">NULL</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> Region,</span>
+<span id="cb20-5">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(<span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">Segment</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">IS</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">NULL</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">Segment</span>,</span>
+<span id="cb20-6">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(Sales <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">IS</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">NULL</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> Sales</span>
+<span id="cb20-7"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales;</span></code></pre></div></div>
+<pre class="{txt}"><code>┌─────────────┬───────────────┬────────┬─────────┬────────┐
+│ Customer_ID │ Customer_Name │ Region │ Segment │ Sales  │
+│   int128    │    int128     │ int128 │ int128  │ int128 │
+├─────────────┼───────────────┼────────┼─────────┼────────┤
+│           0 │             0 │      0 │       4 │      0 │
+└─────────────┴───────────────┴────────┴─────────┴────────┘</code></pre>
+<p>Only the <em>Segment</em> column contains null values, with four missing entries.</p>
+<p>I can rewrite the query above in a much more concise way.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb22" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb22-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb22-2">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">COUNT</span>(<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span>) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">COUNT</span>(<span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">COLUMNS</span>(<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span>))</span>
+<span id="cb22-3"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales;</span></code></pre></div></div>
+<pre class="{txt}"><code>┌─────────────┬───────────────┬────────┬─────────┬────────┐
+│ Customer_ID │ Customer_Name │ Region │ Segment │ Sales  │
+│   int128    │    int128     │ int128 │ int128  │ int128 │
+├─────────────┼───────────────┼────────┼─────────┼────────┤
+│           0 │             0 │      0 │       4 │      0 │
+└─────────────┴───────────────┴────────┴─────────┴────────┘</code></pre>
+<p>A good practice is to replace null values with an informative label such as “Unknown”. This makes it clear that even though a sales value exists, the corresponding segment designation is missing.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb24" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb24-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb24-2">    Region,</span>
+<span id="cb24-3">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">COALESCE</span>(<span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">Segment</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'Unknown'</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">Segment</span>,</span>
+<span id="cb24-4">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(Sales) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> Total_Sales</span>
+<span id="cb24-5"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb24-6"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">GROUP</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ALL</span></span>
+<span id="cb24-7"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ALL</span>;</span></code></pre></div></div>
+<pre class="{txt}"><code>┌─────────┬──────────┬─────────────┐
+│ Region  │ Segnment │ Total_Sales │
+│ varchar │ varchar  │   double    │
+├─────────┼──────────┼─────────────┤
+│ APAC    │ Gold     │    215000.0 │
+│ APAC    │ Platinum │    630000.0 │
+│ APAC    │ Silver   │    410000.0 │
+│ EMEA    │ Gold     │    630000.0 │
+│ EMEA    │ Platinum │    410000.0 │
+│ EMEA    │ Silver   │    430000.0 │
+│ EMEA    │ Unknown  │     91000.0 │
+│ US      │ Gold     │   1479000.0 │
+│ US      │ Platinum │   1555000.0 │
+│ US      │ Silver   │   1260000.0 │
+│ US      │ Unknown  │    890000.0 │
+└─────────┴──────────┴─────────────┘
+  11 rows                3 columns</code></pre>
+</section>
+<section id="what-to-remember" class="level2">
+<h2 data-anchor-id="what-to-remember">What to remember</h2>
+<p>Performing <code>GROUP BY</code> operations in DuckDB includes null values by default. If you don’t want nulls to be part of the aggregation, you must filter them out. Alternatively, you can replace them with an informative value such as <code>"Unknown"</code>.</p>
+<p>This is an important consideration when analyzing data. Many analysts overlook null values when grouping their data, which can lead to unexpected results and inaccurate reporting.</p>
+
+
+</section>
+
+ ]]></description>
+  <category>data analysis</category>
+  <guid>https://www.conterval.com/blog/duckdb-group-by-with-null/</guid>
+  <pubDate>Mon, 23 Nov 2026 06:00:00 GMT</pubDate>
+</item>
 <item>
   <title>Advanced pivot tables with polars</title>
   <dc:creator>Joram Mutenge</dc:creator>
@@ -14798,248 +15478,6 @@ font-style: inherit;">'New_York_Time'</span>))</span>
   <category>100DaysOfPolars</category>
   <guid>https://www.conterval.com/blog/replace-time-zone-polars/</guid>
   <pubDate>Tue, 16 Dec 2025 06:00:00 GMT</pubDate>
-</item>
-<item>
-  <title>Filter rows in polars dataframe</title>
-  <dc:creator>Joram Mutenge</dc:creator>
-  <link>https://www.conterval.com/blog/filter-dataframe-rows/</link>
-  <description><![CDATA[ 
-
-
-
-
-<p>If you are analyzing data with Polars, it is almost impossible to complete an analysis without filtering. Data analysis usually involves selecting some rows from a dataframe while excluding others. Below is a dataframe of students and their grades.</p>
-<div id="d8b5b606" class="cell" data-execution_count="1">
-<div class="cell-output cell-output-display" data-execution_count="1">
-<div><style>
-.dataframe > thead > tr,
-.dataframe > tbody > tr {
-  text-align: right;
-  white-space: pre-wrap;
-}
-</style>
-<small>shape: (6, 2)</small>
-<table class="dataframe caption-top table table-sm table-striped small" data-border="1">
-<thead>
-<tr class="header">
-<th data-quarto-table-cell-role="th">Student</th>
-<th data-quarto-table-cell-role="th">Grade</th>
-</tr>
-<tr class="even">
-<td>str</td>
-<td>i64</td>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>"Spencer"</td>
-<td>93</td>
-</tr>
-<tr class="even">
-<td>"Emily"</td>
-<td>88</td>
-</tr>
-<tr class="odd">
-<td>"Hannah"</td>
-<td>73</td>
-</tr>
-<tr class="even">
-<td>"Aria"</td>
-<td>69</td>
-</tr>
-<tr class="odd">
-<td>"Mona"</td>
-<td>55</td>
-</tr>
-<tr class="even">
-<td>"Paige"</td>
-<td>89</td>
-</tr>
-</tbody>
-</table>
-</div>
-</div>
-</div>
-<section id="filter-for-some-row" class="level2">
-<h2 data-anchor-id="filter-for-some-row">Filter for some row</h2>
-<p>To get the row showing the student with the highest grade, you can use the <code>filter</code> method together with the <code>max</code> function, as shown below:</p>
-<div id="f8bc28c6" class="cell" data-execution_count="2">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1">(df</span>
-<span id="cb1-2"> .<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">filter</span>(pl.col(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">'Grade'</span>) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">==</span> pl.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">max</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">'Grade'</span>))</span>
-<span id="cb1-3"> )</span></code></pre></div></div>
-<div class="cell-output cell-output-display" data-execution_count="2">
-<div><style>
-.dataframe > thead > tr,
-.dataframe > tbody > tr {
-  text-align: right;
-  white-space: pre-wrap;
-}
-</style>
-<small>shape: (1, 2)</small>
-<table class="dataframe caption-top table table-sm table-striped small" data-border="1">
-<thead>
-<tr class="header">
-<th data-quarto-table-cell-role="th">Student</th>
-<th data-quarto-table-cell-role="th">Grade</th>
-</tr>
-<tr class="even">
-<td>str</td>
-<td>i64</td>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>"Spencer"</td>
-<td>93</td>
-</tr>
-</tbody>
-</table>
-</div>
-</div>
-</div>
-<p>You can also use <code>filter</code> to get the opposite of a specified value by using the “not equal to” operator (<code>!=</code>):</p>
-<div id="f72c8da0" class="cell" data-execution_count="3">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1">(df</span>
-<span id="cb2-2"> .<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">filter</span>(pl.col(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">'Grade'</span>) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">!=</span> pl.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">max</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">'Grade'</span>))</span>
-<span id="cb2-3"> )</span></code></pre></div></div>
-<div class="cell-output cell-output-display" data-execution_count="3">
-<div><style>
-.dataframe > thead > tr,
-.dataframe > tbody > tr {
-  text-align: right;
-  white-space: pre-wrap;
-}
-</style>
-<small>shape: (5, 2)</small>
-<table class="dataframe caption-top table table-sm table-striped small" data-border="1">
-<thead>
-<tr class="header">
-<th data-quarto-table-cell-role="th">Student</th>
-<th data-quarto-table-cell-role="th">Grade</th>
-</tr>
-<tr class="even">
-<td>str</td>
-<td>i64</td>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>"Emily"</td>
-<td>88</td>
-</tr>
-<tr class="even">
-<td>"Hannah"</td>
-<td>73</td>
-</tr>
-<tr class="odd">
-<td>"Aria"</td>
-<td>69</td>
-</tr>
-<tr class="even">
-<td>"Mona"</td>
-<td>55</td>
-</tr>
-<tr class="odd">
-<td>"Paige"</td>
-<td>89</td>
-</tr>
-</tbody>
-</table>
-</div>
-</div>
-</div>
-<p>You can achieve the same result as in the previous example by using the negation symbol <code>~</code>:</p>
-<div id="d9813b45" class="cell" data-execution_count="4">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1">(df</span>
-<span id="cb3-2"> .<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">filter</span>(<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">~</span>(pl.col(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">'Grade'</span>) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">==</span> pl.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">max</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">'Grade'</span>)))</span>
-<span id="cb3-3"> )</span></code></pre></div></div>
-<div class="cell-output cell-output-display" data-execution_count="4">
-<div><style>
-.dataframe > thead > tr,
-.dataframe > tbody > tr {
-  text-align: right;
-  white-space: pre-wrap;
-}
-</style>
-<small>shape: (5, 2)</small>
-<table class="dataframe caption-top table table-sm table-striped small" data-border="1">
-<thead>
-<tr class="header">
-<th data-quarto-table-cell-role="th">Student</th>
-<th data-quarto-table-cell-role="th">Grade</th>
-</tr>
-<tr class="even">
-<td>str</td>
-<td>i64</td>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>"Emily"</td>
-<td>88</td>
-</tr>
-<tr class="even">
-<td>"Hannah"</td>
-<td>73</td>
-</tr>
-<tr class="odd">
-<td>"Aria"</td>
-<td>69</td>
-</tr>
-<tr class="even">
-<td>"Mona"</td>
-<td>55</td>
-</tr>
-<tr class="odd">
-<td>"Paige"</td>
-<td>89</td>
-</tr>
-</tbody>
-</table>
-</div>
-</div>
-</div>
-<p>Check out my <a href="https://www.udemy.com/course/analyzing-data-with-polars-in-python/">Polars course</a> to learn more clever ways to analyze your data.</p>
-
-
-</section>
-
- ]]></description>
-  <category>100DaysOfPolars</category>
-  <guid>https://www.conterval.com/blog/filter-dataframe-rows/</guid>
-  <pubDate>Mon, 15 Dec 2025 06:00:00 GMT</pubDate>
 </item>
 </channel>
 </rss>

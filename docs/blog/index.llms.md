@@ -2,6 +2,10 @@
 
 Thoughts and practical notes on data and AI.
 
+### [Duckdb group by with null](../blog/duckdb-group-by-with-null/index.llms.md)
+
+2026-11-23
+
 ### [Advanced pivot tables with polars](../blog/advanced-pivot-tables-in-polars/index.llms.md)
 
 [Sometimes group by does the trick](../blog/advanced-pivot-tables-in-polars/index.llms.md)

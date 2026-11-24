@@ -553,5 +553,8 @@
   },
   "portfolio/tsa-passenger-demand/index.qmd": {
     "index.html": "7aa423bb"
+  },
+  "blog/duckdb-group-by-with-null/index.qmd": {
+    "index.html": "0c6e526e"
   }
 }
