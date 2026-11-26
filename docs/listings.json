@@ -2,6 +2,7 @@
   {
     "listing": "/blog/index.html",
     "items": [
+      "/blog/subqueries-in-duckdb/index.html",
       "/blog/duckdb-group-by-with-null/index.html",
       "/blog/advanced-pivot-tables-in-polars/index.html",
       "/blog/52-week-high-and-low/index.html",
@@ -167,6 +168,7 @@
   {
     "listing": "/index.html",
     "items": [
+      "/blog/subqueries-in-duckdb/index.html",
       "/blog/duckdb-group-by-with-null/index.html",
       "/blog/advanced-pivot-tables-in-polars/index.html",
       "/blog/52-week-high-and-low/index.html",

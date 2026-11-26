@@ -2,6 +2,12 @@
 
 Thoughts and practical notes on data and AI.
 
+### [Fun with subqueries in duckdb](../blog/subqueries-in-duckdb/index.llms.md)
+
+[Correlated and uncorrelated subqueries](../blog/subqueries-in-duckdb/index.llms.md)
+
+2026-11-25
+
 ### [Duckdb group by with null](../blog/duckdb-group-by-with-null/index.llms.md)
 
 2026-11-23

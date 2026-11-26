@@ -556,5 +556,8 @@
   },
   "blog/duckdb-group-by-with-null/index.qmd": {
     "index.html": "0c6e526e"
+  },
+  "blog/subqueries-in-duckdb/index.qmd": {
+    "index.html": "9d051eec"
   }
 }

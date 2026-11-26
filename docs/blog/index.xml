@@ -10,7 +10,401 @@
 <atom:link href="https://www.conterval.com/blog/index.xml" rel="self" type="application/rss+xml"/>
 <description>Thoughts and practical notes on data and AI.</description>
 <generator>quarto-1.11.9</generator>
-<lastBuildDate>Mon, 23 Nov 2026 06:00:00 GMT</lastBuildDate>
+<lastBuildDate>Wed, 25 Nov 2026 06:00:00 GMT</lastBuildDate>
+<item>
+  <title>Fun with subqueries in duckdb</title>
+  <dc:creator>Joram Mutenge</dc:creator>
+  <link>https://www.conterval.com/blog/subqueries-in-duckdb/</link>
+  <description><![CDATA[ 
+
+
+
+
+<p>Most business questions cannot be answered with a single query. Instead, they require multiple queries. Fortunately, you can nest those queries into a single query and execute them together to get your answer. This is where subqueries come into the picture. Subqueries are useful because they make your SQL code easier to understand and reason about. In this article, I’ll explore the two types of subqueries: correlated and uncorrelated.</p>
+<section id="the-dataset" class="level2">
+<h2 data-anchor-id="the-dataset">The dataset</h2>
+<p>I’ll be using a dataset containing transactions from a clothing store. I’ll read the data directly from the web. First, I’ll create a temporary table called <em>sales</em>, which will contain the data I’ll use throughout the analysis.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb1-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">CREATE</span> TEMP <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TABLE</span> sales <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> (</span>
+<span id="cb1-2">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> EXCLUDE(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'Account Number'</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'Account Name'</span>)</span>
+<span id="cb1-3">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> read_csv_auto(</span>
+<span id="cb1-4">        <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'https://raw.githubusercontent.com/jorammutenge/learn-rust/refs/heads/main/sample_sales.csv'</span></span>
+<span id="cb1-5">    )</span>
+<span id="cb1-6">);</span></code></pre></div></div>
+<p>Let’s display the data.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb2-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales;</span></code></pre></div></div>
+<pre class="{txt}"><code>┌──────────┬──────────┬──────────┬────────────┬───────────┬─────────────────────┐
+│   sku    │ category │ quantity │ unit price │ ext price │        date         │
+│ varchar  │ varchar  │  int64   │   double   │  double   │      timestamp      │
+├──────────┼──────────┼──────────┼────────────┼───────────┼─────────────────────┤
+│ HX-24728 │ Hat      │        1 │      98.98 │     98.98 │ 2014-09-28 11:56:02 │
+│ LK-02338 │ Sweater  │        9 │       34.8 │     313.2 │ 2014-04-24 16:51:22 │
+│ ZC-07383 │ Sweater  │       12 │      60.24 │    722.88 │ 2014-09-17 17:26:22 │
+│ QS-76400 │ Sweater  │        5 │      15.25 │     76.25 │ 2014-01-30 07:34:02 │
+│ RU-25060 │ Sweater  │       19 │      51.83 │    984.77 │ 2014-08-24 06:18:12 │
+│    ·     │    ·     │        · │        ·   │       ·   │          ·          │
+│    ·     │    ·     │        · │        ·   │       ·   │          ·          │
+│    ·     │    ·     │        · │        ·   │       ·   │          ·          │
+│ FT-50146 │ Sweater  │        2 │      46.48 │     92.96 │ 2014-08-10 16:20:32 │
+│ IC-59308 │ Socks    │       19 │      29.25 │    555.75 │ 2013-11-20 13:32:45 │
+│ IC-59308 │ Socks    │       18 │      54.79 │    986.22 │ 2014-03-10 08:11:59 │
+│ RU-25060 │ Sweater  │       15 │      62.53 │    937.95 │ 2014-04-11 02:50:03 │
+│ LK-02338 │ Sweater  │       11 │       86.4 │     950.4 │ 2014-02-14 20:10:42 │
+└──────────┴──────────┴──────────┴────────────┴───────────┴─────────────────────┘
+  1000 rows (10 shown)        use .last to show entire result         6 columns</code></pre>
+</section>
+<section id="whats-a-subquery" class="level2">
+<h2 data-anchor-id="whats-a-subquery">What’s a subquery?</h2>
+<p>A subquery is simply a query within another query. For example, say I want to calculate the average <em>ext price</em>. I can use the query below:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb4-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">AVG</span>(<span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">"ext price"</span>)</span>
+<span id="cb4-2"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales;</span></code></pre></div></div>
+<pre class="{txt}"><code>┌───────────────────┐
+│ avg("ext price")  │
+│      double       │
+├───────────────────┤
+│ 570.1799399999999 │
+└───────────────────┘</code></pre>
+<p>What if I wanted to answer the business question: What’s the average extended price by category? Answering this question involves performing two aggregations: <code>AVG</code> and <code>SUM</code>. It turns out that I can’t simply nest the two aggregations to achieve this. The query below fails to execute.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb6-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">AVG</span>(<span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(<span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">"ext price"</span>))</span>
+<span id="cb6-2"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb6-3"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">GROUP</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>;</span></code></pre></div></div>
+<pre class="{txt}"><code>Binder Error:
+aggregate function calls cannot be nested
+
+LINE 1: SELECT AVG(SUM("ext price"))
+                   ^^^^^^^^^^^^^^^^</code></pre>
+<p>I need to break this computation into stages to answer the business question, and a subquery allows me to do that.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb8-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">AVG</span>(<span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">"ext price"</span>)</span>
+<span id="cb8-2"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> (</span>
+<span id="cb8-3">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(<span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">"ext price"</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">"ext price"</span></span>
+<span id="cb8-4">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb8-5">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">GROUP</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span></span>
+<span id="cb8-6">);</span></code></pre></div></div>
+<pre class="{txt}"><code>┌────────────────────┐
+│  avg("ext price")  │
+│       double       │
+├────────────────────┤
+│ 190059.98000000007 │
+└────────────────────┘</code></pre>
+<p>The subquery above first calculates the total extended price for each of the three categories: hats, sweaters, and socks. It then calculates the average of those three values. I nested the two queries, not the two aggregations. Do you now see how it’s a query within a query?</p>
+</section>
+<section id="uncorrelated-subqueries" class="level2">
+<h2 data-anchor-id="uncorrelated-subqueries">Uncorrelated subqueries</h2>
+<p>These are subqueries that can run independently of the outer query. The previous example is a good illustration. We can run each of the two queries contained in that example independently, and both would execute successfully. Here are two more examples of uncorrelated subqueries.</p>
+<p>I’ll begin with a query that answers the business question: Find the sales for the most expensive SKU. A successful query will return all rows associated with the SKU that has the highest unit price.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb10-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span></span>
+<span id="cb10-2"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb10-3"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> sku <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> (</span>
+<span id="cb10-4">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> arg_max(sku, <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">"unit price"</span>)</span>
+<span id="cb10-5">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb10-6">);</span></code></pre></div></div>
+<pre class="{txt}"><code>┌──────────┬──────────┬──────────┬────────────┬───────────┬─────────────────────┐
+│   sku    │ category │ quantity │ unit price │ ext price │        date         │
+│ varchar  │ varchar  │  int64   │   double   │  double   │      timestamp      │
+├──────────┼──────────┼──────────┼────────────┼───────────┼─────────────────────┤
+│ GS-95639 │ Socks    │       20 │      59.44 │    1188.8 │ 2014-08-01 13:55:31 │
+│ GS-95639 │ Socks    │       16 │      99.07 │   1585.12 │ 2013-10-13 09:29:49 │
+│ GS-95639 │ Socks    │        4 │      65.46 │    261.84 │ 2013-11-21 13:18:56 │
+│ GS-95639 │ Socks    │       11 │      40.98 │    450.78 │ 2014-03-02 05:34:44 │
+│ GS-95639 │ Socks    │       19 │      95.38 │   1812.22 │ 2014-08-17 00:36:11 │
+│    ·     │   ·      │        · │        ·   │       ·   │          ·          │
+│    ·     │   ·      │        · │        ·   │       ·   │          ·          │
+│    ·     │   ·      │        · │        ·   │       ·   │          ·          │
+│ GS-95639 │ Socks    │        6 │      45.64 │    273.84 │ 2013-12-22 02:07:55 │
+│ GS-95639 │ Socks    │        2 │      92.63 │    185.26 │ 2014-03-08 19:34:49 │
+│ GS-95639 │ Socks    │       19 │      99.87 │   1897.53 │ 2014-01-18 03:59:53 │
+│ GS-95639 │ Socks    │        3 │      17.84 │     53.52 │ 2014-05-06 00:09:19 │
+│ GS-95639 │ Socks    │        9 │      30.65 │    275.85 │ 2014-09-11 11:51:54 │
+└──────────┴──────────┴──────────┴────────────┴───────────┴─────────────────────┘
+  78 rows (10 shown)         use .last to show entire result          6 columns</code></pre>
+<p>Again, I’ll emphasize that the two queries can run independently of each other.</p>
+<p>The next query answers the business question: Which order was placed most recently? A successful query will return the order placed on the latest date in the table.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb12-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span></span>
+<span id="cb12-2"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb12-3"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> <span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">date</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> (</span>
+<span id="cb12-4">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">MAX</span>(<span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">date</span>)</span>
+<span id="cb12-5">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb12-6">);</span></code></pre></div></div>
+<pre class="{txt}"><code>┌──────────┬──────────┬──────────┬────────────┬───────────┬─────────────────────┐
+│   sku    │ category │ quantity │ unit price │ ext price │        date         │
+│ varchar  │ varchar  │  int64   │   double   │  double   │      timestamp      │
+├──────────┼──────────┼──────────┼────────────┼───────────┼─────────────────────┤
+│ ZC-07383 │ Sweater  │       14 │      42.27 │    591.78 │ 2014-09-30 19:57:34 │
+└──────────┴──────────┴──────────┴────────────┴───────────┴─────────────────────┘</code></pre>
+<p>The most recent order involved the purchase of 14 sweaters.</p>
+</section>
+<section id="correlated-subqueries" class="level2">
+<h2 data-anchor-id="correlated-subqueries">Correlated subqueries</h2>
+<p>In a correlated subquery, the inner query refers to a column from the outer query. For this reason, the two queries depend on each other to execute. I’ll now answer the following business question: Which orders outperform the average order value within their own category?</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb14-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span></span>
+<span id="cb14-2"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales s1</span>
+<span id="cb14-3"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">"ext price"</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&gt;</span> (</span>
+<span id="cb14-4">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">AVG</span>(s2.<span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">"ext price"</span>)</span>
+<span id="cb14-5">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales s2</span>
+<span id="cb14-6">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> s2.<span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> s1.<span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span></span>
+<span id="cb14-7">);</span></code></pre></div></div>
+<pre class="{txt}"><code>┌──────────┬──────────┬──────────┬────────────┬───────────┬─────────────────────┐
+│   sku    │ category │ quantity │ unit price │ ext price │        date         │
+│ varchar  │ varchar  │  int64   │   double   │  double   │      timestamp      │
+├──────────┼──────────┼──────────┼────────────┼───────────┼─────────────────────┤
+│ ZC-07383 │ Sweater  │       12 │      60.24 │    722.88 │ 2014-09-17 17:26:22 │
+│ RU-25060 │ Sweater  │       19 │      51.83 │    984.77 │ 2014-08-24 06:18:12 │
+│ FT-50146 │ Sweater  │       14 │       68.2 │     954.8 │ 2013-12-04 13:53:26 │
+│ HX-24728 │ Hat      │       16 │      52.99 │    847.84 │ 2014-02-07 14:53:59 │
+│ FT-50146 │ Sweater  │       17 │      34.61 │    588.37 │ 2014-04-06 20:52:15 │
+│    ·     │    ·     │        · │        ·   │       ·   │          ·          │
+│    ·     │    ·     │        · │        ·   │       ·   │          ·          │
+│    ·     │    ·     │        · │        ·   │       ·   │          ·          │
+│ ZC-07383 │ Sweater  │       16 │      49.27 │    788.32 │ 2014-06-18 11:32:15 │
+│ RU-25060 │ Sweater  │       16 │      36.89 │    590.24 │ 2014-07-12 15:39:23 │
+│ IC-59308 │ Socks    │       18 │      54.79 │    986.22 │ 2014-03-10 08:11:59 │
+│ RU-25060 │ Sweater  │       15 │      62.53 │    937.95 │ 2014-04-11 02:50:03 │
+│ LK-02338 │ Sweater  │       11 │       86.4 │     950.4 │ 2014-02-14 20:10:42 │
+└──────────┴──────────┴──────────┴────────────┴───────────┴─────────────────────┘
+  403 rows (10 shown)         use .last to show entire result         6 columns</code></pre>
+<p>In the second example, I’ll answer the business question: Which orders fall below the median order value for their respective SKUs?</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb16" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb16-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span></span>
+<span id="cb16-2"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales s1</span>
+<span id="cb16-3"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">"ext price"</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&lt;</span> (</span>
+<span id="cb16-4">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">MEDIAN</span>(s2.<span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">"ext price"</span>)</span>
+<span id="cb16-5">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales s2</span>
+<span id="cb16-6">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> s2.sku <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> s1.sku</span>
+<span id="cb16-7">);</span></code></pre></div></div>
+<pre class="{txt}"><code>┌──────────┬──────────┬──────────┬────────────┬───────────┬─────────────────────┐
+│   sku    │ category │ quantity │ unit price │ ext price │        date         │
+│ varchar  │ varchar  │  int64   │   double   │  double   │      timestamp      │
+├──────────┼──────────┼──────────┼────────────┼───────────┼─────────────────────┤
+│ HX-24728 │ Hat      │        1 │      98.98 │     98.98 │ 2014-09-28 11:56:02 │
+│ LK-02338 │ Sweater  │        9 │       34.8 │     313.2 │ 2014-04-24 16:51:22 │
+│ QS-76400 │ Sweater  │        5 │      15.25 │     76.25 │ 2014-01-30 07:34:02 │
+│ FT-50146 │ Sweater  │        4 │      18.51 │     74.04 │ 2014-09-05 07:24:23 │
+│ AE-95093 │ Socks    │        4 │      49.95 │     199.8 │ 2014-04-28 21:51:24 │
+│    ·     │   ·      │        · │        ·   │       ·   │          ·          │
+│    ·     │   ·      │        · │        ·   │       ·   │          ·          │
+│    ·     │   ·      │        · │        ·   │       ·   │          ·          │
+│ RU-25060 │ Sweater  │       11 │      36.65 │    403.15 │ 2013-12-05 20:13:34 │
+│ IC-59308 │ Socks    │       20 │      20.58 │     411.6 │ 2013-11-21 03:13:13 │
+│ GS-95639 │ Socks    │        9 │      30.65 │    275.85 │ 2014-09-11 11:51:54 │
+│ HX-24728 │ Hat      │        3 │      69.58 │    208.74 │ 2014-06-05 14:29:25 │
+│ FT-50146 │ Sweater  │        2 │      46.48 │     92.96 │ 2014-08-10 16:20:32 │
+└──────────┴──────────┴──────────┴────────────┴───────────┴─────────────────────┘
+  497 rows (10 shown)         use .last to show entire result         6 columns</code></pre>
+</section>
+<section id="what-to-remember" class="level2">
+<h2 data-anchor-id="what-to-remember">What to remember</h2>
+<p>The key difference between correlated and uncorrelated subqueries is independence. An uncorrelated subquery can run on its own and returns a value or set of values that the outer query uses for filtering. A correlated subquery, on the other hand, depends on the current row being evaluated by the outer query. This is why it references columns from the outer query within the subquery.</p>
+<p>When reading a query, a simple test is to ask yourself: Can the subquery be executed by itself? If the answer is yes, it is uncorrelated. If it relies on an outer table alias, such as <code>s1.category</code> or <code>s1.sku</code>, it is correlated.</p>
+
+
+</section>
+
+ ]]></description>
+  <category>data analysis</category>
+  <guid>https://www.conterval.com/blog/subqueries-in-duckdb/</guid>
+  <pubDate>Wed, 25 Nov 2026 06:00:00 GMT</pubDate>
+</item>
 <item>
   <title>Duckdb group by with null</title>
   <dc:creator>Joram Mutenge</dc:creator>
@@ -15364,120 +15758,6 @@ font-style: inherit;">'Power_Usage'</span>))</span>
   <category>100DaysOfPolars</category>
   <guid>https://www.conterval.com/blog/group-by-dynamic-in-polars/</guid>
   <pubDate>Wed, 17 Dec 2025 06:00:00 GMT</pubDate>
-</item>
-<item>
-  <title>Replace time zone in polars dataframe</title>
-  <dc:creator>Joram Mutenge</dc:creator>
-  <link>https://www.conterval.com/blog/replace-time-zone-polars/</link>
-  <description><![CDATA[ 
-
-
-
-
-<p>If you are working remotely and your team spans multiple time zones, it is important to ensure that the data you are analyzing matches the time zone in which it originated. For example, if you are in Chicago and a client in New York sends you a dataset to analyze, loading the dataset may display timestamps in your local time zone.</p>
-<div id="353a9c97" class="cell" data-execution_count="1">
-<div class="cell-output cell-output-display" data-execution_count="1">
-<div><style>
-.dataframe > thead > tr,
-.dataframe > tbody > tr {
-  text-align: right;
-  white-space: pre-wrap;
-}
-</style>
-<small>shape: (4, 1)</small>
-<table class="dataframe caption-top table table-sm table-striped small" data-border="1">
-<thead>
-<tr class="header">
-<th data-quarto-table-cell-role="th">Chicago_Time</th>
-</tr>
-<tr class="even">
-<td>datetime[ms, America/Chicago]</td>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>2023-12-31 18:00:00 CST</td>
-</tr>
-<tr class="even">
-<td>2024-01-01 19:00:00 CST</td>
-</tr>
-<tr class="odd">
-<td>2024-01-02 20:00:00 CST</td>
-</tr>
-<tr class="even">
-<td>2024-01-03 21:00:00 CST</td>
-</tr>
-</tbody>
-</table>
-</div>
-</div>
-</div>
-<section id="replace-the-time-zone" class="level2">
-<h2 data-anchor-id="replace-the-time-zone">Replace the time zone</h2>
-<p>To replace your local time zone with the time zone of the location where the data originated, you can use the date component <code>replace_time_zone</code>, as shown below:</p>
-<div id="db20576d" class="cell" data-execution_count="2">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1">(df</span>
-<span id="cb1-2"> .with_columns(pl.col(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">'Chicago_Time'</span>).dt.replace_time_zone(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">'America/New_York'</span>)</span>
-<span id="cb1-3">               .alias(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">'New_York_Time'</span>))</span>
-<span id="cb1-4"> )</span></code></pre></div></div>
-<div class="cell-output cell-output-display" data-execution_count="2">
-<div><style>
-.dataframe > thead > tr,
-.dataframe > tbody > tr {
-  text-align: right;
-  white-space: pre-wrap;
-}
-</style>
-<small>shape: (4, 2)</small>
-<table class="dataframe caption-top table table-sm table-striped small" data-border="1">
-<thead>
-<tr class="header">
-<th data-quarto-table-cell-role="th">Chicago_Time</th>
-<th data-quarto-table-cell-role="th">New_York_Time</th>
-</tr>
-<tr class="even">
-<td>datetime[ms, America/Chicago]</td>
-<td>datetime[ms, America/New_York]</td>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>2023-12-31 18:00:00 CST</td>
-<td>2023-12-31 18:00:00 EST</td>
-</tr>
-<tr class="even">
-<td>2024-01-01 19:00:00 CST</td>
-<td>2024-01-01 19:00:00 EST</td>
-</tr>
-<tr class="odd">
-<td>2024-01-02 20:00:00 CST</td>
-<td>2024-01-02 20:00:00 EST</td>
-</tr>
-<tr class="even">
-<td>2024-01-03 21:00:00 CST</td>
-<td>2024-01-03 21:00:00 EST</td>
-</tr>
-</tbody>
-</table>
-</div>
-</div>
-</div>
-<p>The time zone is now changed from Chicago time to New York time.</p>
-<p>Learn more ways to analyze data in my <a href="https://www.udemy.com/course/analyzing-data-with-polars-in-python/">Polars course</a>.</p>
-
-
-</section>
-
- ]]></description>
-  <category>100DaysOfPolars</category>
-  <guid>https://www.conterval.com/blog/replace-time-zone-polars/</guid>
-  <pubDate>Tue, 16 Dec 2025 06:00:00 GMT</pubDate>
 </item>
 </channel>
 </rss>
