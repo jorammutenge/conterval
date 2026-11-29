@@ -10,7 +10,562 @@
 <atom:link href="https://www.conterval.com/blog/index.xml" rel="self" type="application/rss+xml"/>
 <description>Thoughts and practical notes on data and AI.</description>
 <generator>quarto-1.11.9</generator>
-<lastBuildDate>Wed, 25 Nov 2026 06:00:00 GMT</lastBuildDate>
+<lastBuildDate>Sat, 28 Nov 2026 06:00:00 GMT</lastBuildDate>
+<item>
+  <title>Fun with grouping sets and rollup in duckdb</title>
+  <dc:creator>Joram Mutenge</dc:creator>
+  <link>https://www.conterval.com/blog/grouping-sets-and-rollup/</link>
+  <description><![CDATA[ 
+
+
+
+
+<p>For a long time, I didn’t understand <code>GROUPING SETS</code> and <code>ROLLUP</code> in SQL. However, after reading the DuckDB documentation, I finally understand how they work. If I found these concepts confusing, there are probably others who do too. In this article, I’ll explain how <code>GROUPING SETS</code> and <code>ROLLUP</code> work, and introduce another operation called <code>CUBE</code>.</p>
+<section id="the-dataset" class="level2">
+<h2 data-anchor-id="the-dataset">The dataset</h2>
+<p>I’ll use a dataset that should be familiar to my regular readers: the clothing store sales dataset. I’ll start by creating a temporary table called <em>sales</em> to store all 1,000 rows of data.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb1-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">CREATE</span> TEMP <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TABLE</span> sales <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> (</span>
+<span id="cb1-2"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> EXCLUDE(<span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">"Account Number"</span>,<span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">"Account Name"</span>)</span>
+<span id="cb1-3"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> read_csv_auto(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'https://raw.githubusercontent.com/jorammutenge/learn-rust/refs/heads/main/sample_sales.csv'</span>));</span></code></pre></div></div>
+<p>Now, let’s take a look at the data.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb2-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales;</span></code></pre></div></div>
+<pre class="{txt}"><code>┌──────────┬──────────┬──────────┬────────────┬───────────┬─────────────────────┐
+│   sku    │ category │ quantity │ unit price │ ext price │        date         │
+│ varchar  │ varchar  │  int64   │   double   │  double   │      timestamp      │
+├──────────┼──────────┼──────────┼────────────┼───────────┼─────────────────────┤
+│ HX-24728 │ Hat      │        1 │      98.98 │     98.98 │ 2014-09-28 11:56:02 │
+│ LK-02338 │ Sweater  │        9 │       34.8 │     313.2 │ 2014-04-24 16:51:22 │
+│ ZC-07383 │ Sweater  │       12 │      60.24 │    722.88 │ 2014-09-17 17:26:22 │
+│ QS-76400 │ Sweater  │        5 │      15.25 │     76.25 │ 2014-01-30 07:34:02 │
+│ RU-25060 │ Sweater  │       19 │      51.83 │    984.77 │ 2014-08-24 06:18:12 │
+│    ·     │    ·     │        · │        ·   │       ·   │          ·          │
+│    ·     │    ·     │        · │        ·   │       ·   │          ·          │
+│    ·     │    ·     │        · │        ·   │       ·   │          ·          │
+│ FT-50146 │ Sweater  │        2 │      46.48 │     92.96 │ 2014-08-10 16:20:32 │
+│ IC-59308 │ Socks    │       19 │      29.25 │    555.75 │ 2013-11-20 13:32:45 │
+│ IC-59308 │ Socks    │       18 │      54.79 │    986.22 │ 2014-03-10 08:11:59 │
+│ RU-25060 │ Sweater  │       15 │      62.53 │    937.95 │ 2014-04-11 02:50:03 │
+│ LK-02338 │ Sweater  │       11 │       86.4 │     950.4 │ 2014-02-14 20:10:42 │
+└──────────┴──────────┴──────────┴────────────┴───────────┴─────────────────────┘
+  1000 rows (10 shown)        use .last to show entire result         6 columns</code></pre>
+<p>The data has been successfully loaded into the <em>sales</em> table. However, some of the column names contain spaces, which makes them a little cumbersome to work with. I’ll rename those columns to remove the spaces.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb4-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ALTER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TABLE</span> sales <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">RENAME</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">COLUMN</span> <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">"unit price"</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TO</span> unit_price;</span>
+<span id="cb4-2"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ALTER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TABLE</span> sales <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">RENAME</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">COLUMN</span> <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">"ext price"</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TO</span> ext_price;</span></code></pre></div></div>
+</section>
+<section id="grouping-sets" class="level2">
+<h2 data-anchor-id="grouping-sets">Grouping sets</h2>
+<p><code>GROUPING SETS</code> is a special type of <code>GROUP BY</code> that allows you to explicitly specify the levels of aggregation you want. It’s easiest to understand when viewed as a hierarchy. Consider the following business question: What are the sales by product category and year, the sales by year, and the total sales across the entire store?</p>
+<p>The query below answers that question.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb5-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb5-2">    <span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">year</span>(<span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">date</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> sales_year,</span>
+<span id="cb5-3">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>,</span>
+<span id="cb5-4">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(ext_price) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> revenue</span>
+<span id="cb5-5"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb5-6"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">GROUP</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">GROUPING</span> SETS (</span>
+<span id="cb5-7">    (sales_year, <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>),</span>
+<span id="cb5-8">    (sales_year),</span>
+<span id="cb5-9">    ()</span>
+<span id="cb5-10">)</span>
+<span id="cb5-11"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> sales_year <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">NULLS</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">FIRST</span>,</span>
+<span id="cb5-12">         <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">NULLS</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">FIRST</span>;</span></code></pre></div></div>
+<pre class="{txt}"><code>┌────────────┬──────────┬────────────────────┐
+│ sales_year │ category │      revenue       │
+│   int64    │ varchar  │       double       │
+├────────────┼──────────┼────────────────────┤
+│       NULL │ NULL     │          570179.94 │
+│       2013 │ NULL     │          144831.94 │
+│       2013 │ Hat      │ 30468.799999999996 │
+│       2013 │ Socks    │ 41042.409999999996 │
+│       2013 │ Sweater  │           73320.73 │
+│       2014 │ NULL     │           425348.0 │
+│       2014 │ Hat      │           68825.21 │
+│       2014 │ Socks    │ 128127.52000000003 │
+│       2014 │ Sweater  │ 228395.26999999996 │
+└────────────┴──────────┴────────────────────┘</code></pre>
+<p>The query above produces a hierarchy with three levels:</p>
+<ol type="1">
+<li>At the bottom of the hierarchy is the grand aggregation, represented by <code>()</code>. This gives us the total sales across the entire dataset. In the query result, this is the row where both <em>sales_year</em> and <em>category</em> are NULL.</li>
+<li>The second level is represented by <code>(sales_year)</code>. This gives us the total sales for each year, 2013 and 2014. In the result set, these are the rows where <em>sales_year</em> has a value and <em>category</em> is NULL.</li>
+<li>The third level is represented by <code>(sales_year, category)</code>. This gives us the total sales for each category within each year. These are the rows where neither column contains NULL values.</li>
+</ol>
+<p>Let’s answer another business question: How many items were sold by SKU, by category, and across the entire store?</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb7-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb7-2">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>,</span>
+<span id="cb7-3">    sku,</span>
+<span id="cb7-4">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(quantity) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> units_sold</span>
+<span id="cb7-5"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb7-6"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">GROUP</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">GROUPING</span> SETS (</span>
+<span id="cb7-7">    (<span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>, sku),</span>
+<span id="cb7-8">    (<span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>),</span>
+<span id="cb7-9">    ()</span>
+<span id="cb7-10">)</span>
+<span id="cb7-11"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">NULLS</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">FIRST</span>,</span>
+<span id="cb7-12">         sku <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">NULLS</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">FIRST</span>;</span></code></pre></div></div>
+<pre class="{txt}"><code>┌──────────┬──────────┬────────────┐
+│ category │   sku    │ units_sold │
+│ varchar  │ varchar  │   int128   │
+├──────────┼──────────┼────────────┤
+│ NULL     │ NULL     │      10565 │
+│ Hat      │ NULL     │       1889 │
+│ Hat      │ HX-24728 │        756 │
+│ Hat      │ XX-25746 │       1133 │
+│ Socks    │ NULL     │       3125 │
+│ Socks    │ AE-95093 │       1062 │
+│ Socks    │ GS-95639 │        823 │
+│ Socks    │ IC-59308 │       1240 │
+│ Sweater  │ NULL     │       5551 │
+│ Sweater  │ FT-50146 │        995 │
+│ Sweater  │ LK-02338 │       1036 │
+│ Sweater  │ QS-76400 │       1209 │
+│ Sweater  │ RU-25060 │       1167 │
+│ Sweater  │ ZC-07383 │       1144 │
+└──────────┴──────────┴────────────┘
+  14 rows                3 columns</code></pre>
+<p>Finally, here’s another business question your boss is likely to ask regularly: How does revenue break down by month, by year, and across the entire store?</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb9-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb9-2">    <span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">year</span>(<span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">date</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> sales_year,</span>
+<span id="cb9-3">    <span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">month</span>(<span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">date</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> sales_month,</span>
+<span id="cb9-4">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(ext_price) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> revenue</span>
+<span id="cb9-5"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb9-6"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">GROUP</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">GROUPING</span> SETS (</span>
+<span id="cb9-7">    (<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>),</span>
+<span id="cb9-8">    (<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>),</span>
+<span id="cb9-9">    ()</span>
+<span id="cb9-10">)</span>
+<span id="cb9-11"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">NULLS</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">FIRST</span>,</span>
+<span id="cb9-12">         <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">NULLS</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">FIRST</span>;</span></code></pre></div></div>
+<pre class="{txt}"><code>┌────────────┬─────────────┬────────────────────┐
+│ sales_year │ sales_month │      revenue       │
+│   int64    │    int64    │       double       │
+├────────────┼─────────────┼────────────────────┤
+│       NULL │        NULL │          570179.94 │
+│       2013 │        NULL │ 144831.94000000003 │
+│       2013 │           9 │             543.24 │
+│       2013 │          10 │  40943.06000000002 │
+│       2013 │          11 │  40545.57000000001 │
+│       2013 │          12 │           62800.07 │
+│       2014 │        NULL │ 425347.99999999994 │
+│       2014 │           1 │  45818.04999999999 │
+│       2014 │           2 │  43784.77000000001 │
+│       2014 │           3 │            44237.5 │
+│       2014 │           4 │  48084.74999999999 │
+│       2014 │           5 │  38486.70999999999 │
+│       2014 │           6 │           36714.16 │
+│       2014 │           7 │  52599.61999999999 │
+│       2014 │           8 │  61112.51999999998 │
+│       2014 │           9 │ 54509.920000000006 │
+└────────────┴─────────────┴────────────────────┘
+  16 rows                             3 columns</code></pre>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Tip
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Just as with a regular <code>GROUP BY</code>, you can use column positions to specify the columns involved in <code>GROUPING SETS</code>. For example, <code>(1, 2)</code> is equivalent to <code>(sales_year, sales_month)</code>.</p>
+</div>
+</div>
+</section>
+<section id="rollup" class="level2">
+<h2 data-anchor-id="rollup">Rollup</h2>
+<p>The <code>ROLLUP</code> operation produces the same results as <code>GROUPING SETS</code>. However, instead of explicitly listing all the aggregation levels, as we did in the queries above, <code>ROLLUP</code> automatically generates a hierarchy from left to right.</p>
+<p>The query below answers the same question as our very first query, but this time using <code>ROLLUP</code>.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb11-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb11-2">    <span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">year</span>(<span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">date</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> sales_year,</span>
+<span id="cb11-3">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>,</span>
+<span id="cb11-4">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(ext_price) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> revenue</span>
+<span id="cb11-5"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb11-6"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">GROUP</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ROLLUP</span> (sales_year, <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>)</span>
+<span id="cb11-7"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> sales_year <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">NULLS</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">FIRST</span>,</span>
+<span id="cb11-8">         <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">NULLS</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">FIRST</span>;</span></code></pre></div></div>
+<pre class="{txt}"><code>┌────────────┬──────────┬────────────────────┐
+│ sales_year │ category │      revenue       │
+│   int64    │ varchar  │       double       │
+├────────────┼──────────┼────────────────────┤
+│       NULL │ NULL     │          570179.94 │
+│       2013 │ NULL     │ 144831.93999999997 │
+│       2013 │ Hat      │ 30468.799999999996 │
+│       2013 │ Socks    │ 41042.409999999996 │
+│       2013 │ Sweater  │           73320.73 │
+│       2014 │ NULL     │           425348.0 │
+│       2014 │ Hat      │           68825.21 │
+│       2014 │ Socks    │ 128127.52000000003 │
+│       2014 │ Sweater  │ 228395.26999999996 │
+└────────────┴──────────┴────────────────────┘</code></pre>
+<p>As expected, the result is the same. You could say that, in DuckDB, <code>ROLLUP</code> is syntactic sugar for <code>GROUPING SETS</code>.</p>
+</section>
+<section id="cube" class="level2">
+<h2 data-anchor-id="cube">Cube</h2>
+<p>Unlike <code>ROLLUP</code> and <code>GROUPING SETS</code>, <code>CUBE</code> generates every possible combination of aggregations. To see how it works, let’s modify the business question from our first example:</p>
+<p>What is the revenue by year and category, by year regardless of category, by category regardless of year, and across the entire store?</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb13-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb13-2">    <span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">year</span>(<span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">date</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> sales_year,</span>
+<span id="cb13-3">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>,</span>
+<span id="cb13-4">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(ext_price) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> revenue</span>
+<span id="cb13-5"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb13-6"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">GROUP</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">CUBE</span>(sales_year, <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>)</span>
+<span id="cb13-7"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> sales_year <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">NULLS</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">FIRST</span>,</span>
+<span id="cb13-8">         <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">NULLS</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">FIRST</span>;</span></code></pre></div></div>
+<pre class="{txt}"><code>┌────────────┬──────────┬────────────────────┐
+│ sales_year │ category │      revenue       │
+│   int64    │ varchar  │       double       │
+├────────────┼──────────┼────────────────────┤
+│       NULL │ NULL     │          570179.94 │
+│       NULL │ Hat      │  99294.01000000001 │
+│       NULL │ Socks    │ 169169.93000000002 │
+│       NULL │ Sweater  │ 301715.99999999994 │
+│       2013 │ NULL     │          144831.94 │
+│       2013 │ Hat      │ 30468.799999999996 │
+│       2013 │ Socks    │ 41042.409999999996 │
+│       2013 │ Sweater  │           73320.73 │
+│       2014 │ NULL     │           425348.0 │
+│       2014 │ Hat      │           68825.21 │
+│       2014 │ Socks    │ 128127.52000000003 │
+│       2014 │ Sweater  │ 228395.26999999996 │
+└────────────┴──────────┴────────────────────┘
+  12 rows                          3 columns</code></pre>
+<p>Notice that the result contains 12 rows, compared with the 9 rows produced by the query using <code>ROLLUP</code>. This is because <code>CUBE</code> generates four levels of aggregation:</p>
+<ul>
+<li>Year and category</li>
+<li>Year only</li>
+<li>Category only</li>
+<li>Grand total</li>
+</ul>
+<p><code>ROLLUP</code> does not include the “Category only” aggregation level in its hierarchy.</p>
+<p>I hope I’ve cleared up some of the confusion surrounding these SQL concepts, or at least made them a little easier to understand. I certainly have a much better understanding of them now. Let me know if you do too.</p>
+
+
+</section>
+
+ ]]></description>
+  <guid>https://www.conterval.com/blog/grouping-sets-and-rollup/</guid>
+  <pubDate>Sat, 28 Nov 2026 06:00:00 GMT</pubDate>
+</item>
 <item>
   <title>Fun with subqueries in duckdb</title>
   <dc:creator>Joram Mutenge</dc:creator>
@@ -15563,201 +16118,6 @@ font-style: inherit;">str</span>.to_titlecase())</span>
   <category>100DaysOfPolars</category>
   <guid>https://www.conterval.com/blog/use-title-case-on-text-polars/</guid>
   <pubDate>Thu, 18 Dec 2025 06:00:00 GMT</pubDate>
-</item>
-<item>
-  <title>Group by on time series in polars</title>
-  <dc:creator>Joram Mutenge</dc:creator>
-  <link>https://www.conterval.com/blog/group-by-dynamic-in-polars/</link>
-  <description><![CDATA[ 
-
-
-
-
-<p>Group by operations are powerful in Polars, but when working with time series data, you can make them even more effective by using <code>group_by_dynamic</code> instead of the standard <code>group_by</code>. Below is a dataframe showing power usage recorded every half hour over five days.</p>
-<div id="dc62b5ee" class="cell" data-execution_count="1">
-<div class="cell-output cell-output-display" data-execution_count="1">
-<div><style>
-.dataframe > thead > tr,
-.dataframe > tbody > tr {
-  text-align: right;
-  white-space: pre-wrap;
-}
-</style>
-<small>shape: (193, 2)</small>
-<table class="dataframe caption-top table table-sm table-striped small" data-border="1">
-<thead>
-<tr class="header">
-<th data-quarto-table-cell-role="th">Time</th>
-<th data-quarto-table-cell-role="th">Power_Usage</th>
-</tr>
-<tr class="even">
-<td>datetime[ms]</td>
-<td>i64</td>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>2025-02-01 00:00:00</td>
-<td>2</td>
-</tr>
-<tr class="even">
-<td>2025-02-01 00:30:00</td>
-<td>1</td>
-</tr>
-<tr class="odd">
-<td>2025-02-01 01:00:00</td>
-<td>5</td>
-</tr>
-<tr class="even">
-<td>2025-02-01 01:30:00</td>
-<td>4</td>
-</tr>
-<tr class="odd">
-<td>2025-02-01 02:00:00</td>
-<td>4</td>
-</tr>
-<tr class="even">
-<td>…</td>
-<td>…</td>
-</tr>
-<tr class="odd">
-<td>2025-02-04 22:00:00</td>
-<td>2</td>
-</tr>
-<tr class="even">
-<td>2025-02-04 22:30:00</td>
-<td>4</td>
-</tr>
-<tr class="odd">
-<td>2025-02-04 23:00:00</td>
-<td>4</td>
-</tr>
-<tr class="even">
-<td>2025-02-04 23:30:00</td>
-<td>2</td>
-</tr>
-<tr class="odd">
-<td>2025-02-05 00:00:00</td>
-<td>6</td>
-</tr>
-</tbody>
-</table>
-</div>
-</div>
-</div>
-<section id="aggregate-on-time-series" class="level2">
-<h2 data-anchor-id="aggregate-on-time-series">Aggregate on time series</h2>
-<p>Unlike the standard <code>group_by</code>, which limits you to predefined datetime components such as month or year, <code>group_by_dynamic</code> allows you to aggregate data over custom durations. In this example, the data is aggregated every five and a half hours.</p>
-<div id="c447ab37" class="cell" data-execution_count="2">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="annotated-cell-1" data-llms-code-original="(df
- .sort('Time') # <1>
- .group_by_dynamic('Time', every='5h30m')
- .agg(pl.sum('Power_Usage'))
- )" style="background: #f1f3f5;"><pre class="sourceCode python code-annotation-code code-with-copy code-annotated"><code class="sourceCode python"><span id="annotated-cell-1-1">(df</span>
-<a class="code-annotation-anchor" data-target-cell="annotated-cell-1" data-target-annotation="1" onclick="event.preventDefault();">1</a><span id="annotated-cell-1-2" class="code-annotation-target"> .sort(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">'Time'</span>)</span>
-<span id="annotated-cell-1-3"> .group_by_dynamic(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">'Time'</span>, every<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">'5h30m'</span>)</span>
-<span id="annotated-cell-1-4"> .agg(pl.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">sum</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">'Power_Usage'</span>))</span>
-<span id="annotated-cell-1-5"> )</span><div class="code-annotation-gutter-bg"></div><div class="code-annotation-gutter"></div></code></pre></div></div>
-<div class="cell-annotation">
-<dl class="code-annotation-container-grid">
-<dt data-target-cell="annotated-cell-1" data-target-annotation="1">1</dt>
-<dd>
-<span data-code-cell="annotated-cell-1" data-code-lines="2" data-code-annotation="1">The data must be sorted before using <code>group_by_dynamic</code>, otherwise the code throws an error.</span>
-</dd>
-</dl>
-</div>
-<div class="cell-output cell-output-display" data-execution_count="2">
-<div><style>
-.dataframe > thead > tr,
-.dataframe > tbody > tr {
-  text-align: right;
-  white-space: pre-wrap;
-}
-</style>
-<small>shape: (18, 2)</small>
-<table class="dataframe caption-top table table-sm table-striped small" data-border="1">
-<thead>
-<tr class="header">
-<th data-quarto-table-cell-role="th">Time</th>
-<th data-quarto-table-cell-role="th">Power_Usage</th>
-</tr>
-<tr class="even">
-<td>datetime[ms]</td>
-<td>i64</td>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>2025-01-31 22:00:00</td>
-<td>21</td>
-</tr>
-<tr class="even">
-<td>2025-02-01 03:30:00</td>
-<td>59</td>
-</tr>
-<tr class="odd">
-<td>2025-02-01 09:00:00</td>
-<td>61</td>
-</tr>
-<tr class="even">
-<td>2025-02-01 14:30:00</td>
-<td>50</td>
-</tr>
-<tr class="odd">
-<td>2025-02-01 20:00:00</td>
-<td>64</td>
-</tr>
-<tr class="even">
-<td>…</td>
-<td>…</td>
-</tr>
-<tr class="odd">
-<td>2025-02-03 21:30:00</td>
-<td>65</td>
-</tr>
-<tr class="even">
-<td>2025-02-04 03:00:00</td>
-<td>60</td>
-</tr>
-<tr class="odd">
-<td>2025-02-04 08:30:00</td>
-<td>48</td>
-</tr>
-<tr class="even">
-<td>2025-02-04 14:00:00</td>
-<td>73</td>
-</tr>
-<tr class="odd">
-<td>2025-02-04 19:30:00</td>
-<td>56</td>
-</tr>
-</tbody>
-</table>
-</div>
-</div>
-</div>
-<p><br></p>
-<p>Enroll to learn more in my <a href="https://www.udemy.com/course/analyzing-data-with-polars-in-python/">Polars course</a>.</p>
-
-
-</section>
-
- ]]></description>
-  <category>100DaysOfPolars</category>
-  <guid>https://www.conterval.com/blog/group-by-dynamic-in-polars/</guid>
-  <pubDate>Wed, 17 Dec 2025 06:00:00 GMT</pubDate>
 </item>
 </channel>
 </rss>

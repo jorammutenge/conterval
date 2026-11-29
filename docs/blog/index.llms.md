@@ -2,6 +2,10 @@
 
 Thoughts and practical notes on data and AI.
 
+### [Fun with grouping sets and rollup in duckdb](../blog/grouping-sets-and-rollup/index.llms.md)
+
+2026-11-28
+
 ### [Fun with subqueries in duckdb](../blog/subqueries-in-duckdb/index.llms.md)
 
 [Correlated and uncorrelated subqueries](../blog/subqueries-in-duckdb/index.llms.md)

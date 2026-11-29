@@ -68,10 +68,10 @@ Eight years of daily TSA screenings turned into five planning questions, includi
 
 [All posts →](blog/index.llms.md)
 
+- [2026-11-28 Fun with grouping sets and rollup in duckdb ](blog/grouping-sets-and-rollup/index.llms.md)
 - [2026-11-25 Fun with subqueries in duckdb Correlated and uncorrelated subqueries](blog/subqueries-in-duckdb/index.llms.md)
 - [2026-11-23 Duckdb group by with null ](blog/duckdb-group-by-with-null/index.llms.md)
 - [2026-07-03 Advanced pivot tables with polars Sometimes group by does the trick](blog/advanced-pivot-tables-in-polars/index.llms.md)
-- [2026-06-09 How the 52-week high/low can guide your investment choice ](blog/52-week-high-and-low/index.llms.md)
 
 ## Have a data problem worth solving?
 

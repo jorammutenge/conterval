@@ -2,6 +2,7 @@
   {
     "listing": "/blog/index.html",
     "items": [
+      "/blog/grouping-sets-and-rollup/index.html",
       "/blog/subqueries-in-duckdb/index.html",
       "/blog/duckdb-group-by-with-null/index.html",
       "/blog/advanced-pivot-tables-in-polars/index.html",
@@ -168,6 +169,7 @@
   {
     "listing": "/index.html",
     "items": [
+      "/blog/grouping-sets-and-rollup/index.html",
       "/blog/subqueries-in-duckdb/index.html",
       "/blog/duckdb-group-by-with-null/index.html",
       "/blog/advanced-pivot-tables-in-polars/index.html",

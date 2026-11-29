@@ -559,5 +559,8 @@
   },
   "blog/subqueries-in-duckdb/index.qmd": {
     "index.html": "9d051eec"
+  },
+  "blog/grouping-sets-and-rollup/index.qmd": {
+    "index.html": "b1d97401"
   }
 }
