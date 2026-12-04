@@ -1,6 +1,6 @@
 # How the 52-week high/low can guide your investment choice
 
-Finance
+finance
 
 Author
 
@@ -177,6 +177,9 @@ logo_div = Div(
 final = column(bokeh_plot, logo_div, spacing=0)
 show(final)
 ```
+
+    1 Failed download:
+    ['KO']: OperationalError('database is locked')
 
 2.  **They indicate investor sentiment** – A stock price near its 52-week high usually indicates strong bullish sentiment. A stock trading near its 52-week low often signals bearish sentiment. Investors can use this information to understand what the market thinks about a company. To an investor, the message coming from the market is often more reliable than the message coming from some stock-picking guru on television, as investor and entrepreneur Naval Ravikant advises:
 
