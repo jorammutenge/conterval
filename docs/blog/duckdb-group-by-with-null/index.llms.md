@@ -1,5 +1,7 @@
 # Duckdb group by with null
 
+sql
+
 data analysis
 
 Author

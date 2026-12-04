@@ -1,5 +1,9 @@
 # Fun with grouping sets and rollup in duckdb
 
+sql
+
+data analysis
+
 Author
 
 Joram Mutenge

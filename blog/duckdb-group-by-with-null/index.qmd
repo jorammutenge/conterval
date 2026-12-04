@@ -7,7 +7,7 @@ toc: true
 toc-title: 'Sections'
 toc-location: right
 toc-depth: 3
-categories: [data analysis]
+categories: [sql, data analysis]
 ---
 
 I sometimes use Excel, but only for one-off tasks. Whenever there's a tool that allows me to analyze Excel data outside a spreadsheet, I prefer to use it. This helps me avoid the ever-so-common copy-paste errors. In this article, I'll analyze some Excel data using DuckDB. Specifically, I'll perform `GROUP BY` operations involving null values. My goal is to address a SQL quirk that you're likely to encounter.

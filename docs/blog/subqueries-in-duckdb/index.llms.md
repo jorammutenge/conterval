@@ -2,6 +2,8 @@
 
 Correlated and uncorrelated subqueries
 
+sql
+
 data analysis
 
 Author

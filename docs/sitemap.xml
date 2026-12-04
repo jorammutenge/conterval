@@ -682,14 +682,18 @@
   </url>
   <url>
     <loc>https://www.conterval.com/blog/duckdb-group-by-with-null/index.html</loc>
-    <lastmod>2026-11-24T05:37:56.658Z</lastmod>
+    <lastmod>2026-12-04T01:28:02.085Z</lastmod>
   </url>
   <url>
     <loc>https://www.conterval.com/blog/subqueries-in-duckdb/index.html</loc>
-    <lastmod>2026-11-25T21:33:46.000Z</lastmod>
+    <lastmod>2026-12-04T01:28:41.117Z</lastmod>
   </url>
   <url>
     <loc>https://www.conterval.com/blog/grouping-sets-and-rollup/index.html</loc>
-    <lastmod>2026-11-29T01:00:33.903Z</lastmod>
+    <lastmod>2026-12-04T01:27:12.923Z</lastmod>
+  </url>
+  <url>
+    <loc>https://www.conterval.com/blog/named-windows-duckdb/index.html</loc>
+    <lastmod>2026-12-04T01:24:13.315Z</lastmod>
   </url>
 </urlset>

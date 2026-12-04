@@ -562,5 +562,8 @@
   },
   "blog/grouping-sets-and-rollup/index.qmd": {
     "index.html": "b1d97401"
+  },
+  "blog/named-windows-duckdb/index.qmd": {
+    "index.html": "b0f86222"
   }
 }

@@ -8,7 +8,7 @@ toc: true
 toc-title: 'Sections'
 toc-location: right
 toc-depth: 3
-categories: [data analysis]
+categories: [sql, data analysis]
 ---
 
 Most business questions cannot be answered with a single query. Instead, they require multiple queries. Fortunately, you can nest those queries into a single query and execute them together to get your answer. This is where subqueries come into the picture. Subqueries are useful because they make your SQL code easier to understand and reason about. In this article, I'll explore the two types of subqueries: correlated and uncorrelated.

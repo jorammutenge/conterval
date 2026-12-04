@@ -2,6 +2,7 @@
   {
     "listing": "/blog/index.html",
     "items": [
+      "/blog/named-windows-duckdb/index.html",
       "/blog/grouping-sets-and-rollup/index.html",
       "/blog/subqueries-in-duckdb/index.html",
       "/blog/duckdb-group-by-with-null/index.html",
@@ -169,6 +170,7 @@
   {
     "listing": "/index.html",
     "items": [
+      "/blog/named-windows-duckdb/index.html",
       "/blog/grouping-sets-and-rollup/index.html",
       "/blog/subqueries-in-duckdb/index.html",
       "/blog/duckdb-group-by-with-null/index.html",

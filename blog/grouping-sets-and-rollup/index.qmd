@@ -7,6 +7,7 @@ toc: true
 toc-title: 'Sections'
 toc-location: right
 toc-depth: 3
+categories: [sql, data analysis]
 ---
 
 For a long time, I didn't understand `GROUPING SETS` and `ROLLUP` in SQL. However, after reading the DuckDB documentation, I finally understand how they work. If I found these concepts confusing, there are probably others who do too. In this article, I'll explain how `GROUPING SETS` and `ROLLUP` work, and introduce another operation called `CUBE`.

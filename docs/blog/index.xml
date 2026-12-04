@@ -10,7 +10,1077 @@
 <atom:link href="https://www.conterval.com/blog/index.xml" rel="self" type="application/rss+xml"/>
 <description>Thoughts and practical notes on data and AI.</description>
 <generator>quarto-1.11.9</generator>
-<lastBuildDate>Sat, 28 Nov 2026 06:00:00 GMT</lastBuildDate>
+<lastBuildDate>Thu, 03 Dec 2026 06:00:00 GMT</lastBuildDate>
+<item>
+  <title>Use named windows in duckdb to simplify business questions</title>
+  <dc:creator>Joram Mutenge</dc:creator>
+  <link>https://www.conterval.com/blog/named-windows-duckdb/</link>
+  <description><![CDATA[ 
+
+
+
+
+<p>Most of the SQL consulting work I do with clients involves writing window functions. This isn’t surprising. Clients often want to know how sales on a particular day compare with sales around that date. However, window functions can become tedious to maintain, especially when a client asks you to include additional calculations that use the same window. Fortunately, named windows help simplify this process.</p>
+<section id="the-dataset" class="level2">
+<h2 data-anchor-id="the-dataset">The dataset</h2>
+<p>Since I can’t use actual data from my clients, I’ll use a clothing store sales dataset to demonstrate how I use named windows when working with client data. You can download the <a href="https://github.com/jorammutenge/learn-rust/blob/main/sample_sales.csv">full dataset</a> from my GitHub repository.</p>
+<p>I’ll read the data directly from the URL and load it into a temporary table called <em>sales</em>.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb1-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">CREATE</span> TEMP <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TABLE</span> sales <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> (</span>
+<span id="cb1-2">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> read_csv_auto(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'https://raw.githubusercontent.com/jorammutenge/learn-rust/refs/heads/main/sample_sales.csv'</span>)</span>
+<span id="cb1-3">);</span></code></pre></div></div>
+<p>I’ll display a sample of five rows to check that the data has been loaded correctly.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb2-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb2-2"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">USING</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SAMPLE</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">5</span>;</span></code></pre></div></div>
+<pre class="{txt}"><code>┌────────────────┬──────────────────┬──────────┬──────────┬───┬────────────┬───────────┬─────────────────────┐
+│ Account Number │   Account Name   │   sku    │ category │ … │ unit price │ ext price │        date         │
+│     int64      │     varchar      │ varchar  │ varchar  │ … │   double   │  double   │      timestamp      │
+├────────────────┼──────────────────┼──────────┼──────────┼───┼────────────┼───────────┼─────────────────────┤
+│         269278 │ Luettgen-Ritchie │ ZC-07383 │ Sweater  │ … │      20.64 │     41.28 │ 2014-09-27 15:47:56 │
+│         225551 │ Huels LLC        │ QS-76400 │ Sweater  │ … │      82.51 │    660.08 │ 2014-08-28 11:16:54 │
+│         542855 │ Kuhlman and Sons │ RU-25060 │ Sweater  │ … │       86.2 │    1551.6 │ 2013-10-28 20:08:42 │
+│         345320 │ Jenkins Inc      │ AE-95093 │ Socks    │ … │      76.06 │    1521.2 │ 2014-09-06 02:06:08 │
+│         431043 │ Grimes-Schmidt   │ ZC-07383 │ Sweater  │ … │      20.47 │    327.52 │ 2014-08-25 08:40:46 │
+└────────────────┴──────────────────┴──────────┴──────────┴───┴────────────┴───────────┴─────────────────────┘
+  5 rows                         use .last to show entire result                         8 columns (7 shown)</code></pre>
+<p>I don’t like having spaces in column names, so I’ll rename a few columns.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb4-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ALTER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TABLE</span> sales <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">RENAME</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">COLUMN</span> <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">"Account Name"</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TO</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">account</span>;</span>
+<span id="cb4-2"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ALTER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TABLE</span> sales <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">RENAME</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">COLUMN</span> <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">"unit price"</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TO</span> unit_price;</span>
+<span id="cb4-3"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ALTER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TABLE</span> sales <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">RENAME</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">COLUMN</span> <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">"ext price"</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TO</span> ext_price;</span></code></pre></div></div>
+</section>
+<section id="regular-window-functions" class="level2">
+<h2 data-anchor-id="regular-window-functions">Regular window functions</h2>
+<p>Suppose I want to analyze daily sales trends and calculate the following metrics for each day:</p>
+<ul>
+<li>7-day moving sales average</li>
+<li>7-day minimum sales</li>
+<li>7-day maximum sales</li>
+</ul>
+<p>Notice that all three calculations require exactly the same window definition, which covers seven days.</p>
+<p>Here’s how I’d write the query without using named windows. Since transaction-level data is usually too granular for moving-window analysis, I’ll first create a common table expression (CTE) called <em>daily_sales</em> that aggregates daily transactions by <em>category</em>.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb5-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WITH</span> daily_sales <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> (</span>
+<span id="cb5-2">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb5-3">        <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">CAST</span>(<span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">date</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> <span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">DATE</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> sales_date,</span>
+<span id="cb5-4">        <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>,</span>
+<span id="cb5-5">        <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(ext_price) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> daily_revenue</span>
+<span id="cb5-6">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb5-7">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">GROUP</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span></span>
+<span id="cb5-8">)</span>
+<span id="cb5-9"></span>
+<span id="cb5-10"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb5-11">    sales_date,</span>
+<span id="cb5-12">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>,</span>
+<span id="cb5-13"></span>
+<span id="cb5-14">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">AVG</span>(daily_revenue) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">OVER</span> (</span>
+<span id="cb5-15">        <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">PARTITION</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span></span>
+<span id="cb5-16">        <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> sales_date</span>
+<span id="cb5-17">        <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">RANGE</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BETWEEN</span> <span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">INTERVAL</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span> DAYS <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">PRECEDING</span></span>
+<span id="cb5-18">              <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AND</span> <span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">INTERVAL</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span> DAYS <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FOLLOWING</span></span>
+<span id="cb5-19">    ) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> avg_7day_sales,</span>
+<span id="cb5-20"></span>
+<span id="cb5-21">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">MIN</span>(daily_revenue) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">OVER</span> (</span>
+<span id="cb5-22">        <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">PARTITION</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span></span>
+<span id="cb5-23">        <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> sales_date</span>
+<span id="cb5-24">        <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">RANGE</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BETWEEN</span> <span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">INTERVAL</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span> DAYS <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">PRECEDING</span></span>
+<span id="cb5-25">              <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AND</span> <span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">INTERVAL</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span> DAYS <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FOLLOWING</span></span>
+<span id="cb5-26">    ) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> min_7day_sales,</span>
+<span id="cb5-27"></span>
+<span id="cb5-28">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">MAX</span>(daily_revenue) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">OVER</span> (</span>
+<span id="cb5-29">        <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">PARTITION</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span></span>
+<span id="cb5-30">        <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> sales_date</span>
+<span id="cb5-31">        <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">RANGE</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BETWEEN</span> <span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">INTERVAL</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span> DAYS <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">PRECEDING</span></span>
+<span id="cb5-32">              <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AND</span> <span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">INTERVAL</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span> DAYS <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FOLLOWING</span></span>
+<span id="cb5-33">    ) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> max_7day_sales</span>
+<span id="cb5-34"></span>
+<span id="cb5-35"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> daily_sales;</span></code></pre></div></div>
+<pre class="{txt}"><code>┌────────────┬──────────┬────────────────────┬────────────────┬────────────────────┐
+│ sales_date │ category │   avg_7day_sales   │ min_7day_sales │   max_7day_sales   │
+│    date    │ varchar  │       double       │     double     │       double       │
+├────────────┼──────────┼────────────────────┼────────────────┼────────────────────┤
+│ 2013-10-05 │ Hat      │             352.56 │         281.82 │              423.3 │
+│ 2013-10-07 │ Hat      │             250.41 │          46.11 │              423.3 │
+│ 2013-10-09 │ Hat      │             634.43 │          46.11 │            1575.36 │
+│ 2013-10-12 │ Hat      │ 500.73249999999996 │          46.11 │            1575.36 │
+│ 2013-10-13 │ Hat      │  652.2733333333333 │          171.7 │            1575.36 │
+│     ·      │  ·       │          ·         │            ·   │               ·    │
+│     ·      │  ·       │          ·         │            ·   │               ·    │
+│     ·      │  ·       │          ·         │            ·   │               ·    │
+│ 2014-09-26 │ Sweater  │  825.7071428571429 │         256.96 │ 1594.8600000000001 │
+│ 2014-09-27 │ Sweater  │  970.5228571428571 │         256.96 │ 1594.8600000000001 │
+│ 2014-09-28 │ Sweater  │ 1013.4216666666667 │         256.96 │ 1594.8600000000001 │
+│ 2014-09-29 │ Sweater  │           1046.422 │         256.96 │ 1594.8600000000001 │
+│ 2014-09-30 │ Sweater  │          1029.1975 │         256.96 │ 1594.8600000000001 │
+└────────────┴──────────┴────────────────────┴────────────────┴────────────────────┘
+  639 rows (10 shown)          use .last to show entire result           5 columns</code></pre>
+<p>Notice how the window definition is repeated for every calculation. This is the code that defines the seven-day window:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb7-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">PARTITION</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span></span>
+<span id="cb7-2"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> sales_date</span>
+<span id="cb7-3"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">RANGE</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BETWEEN</span> <span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">INTERVAL</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span> DAYS <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">PRECEDING</span></span>
+<span id="cb7-4">      <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AND</span> <span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">INTERVAL</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span> DAYS <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FOLLOWING</span></span></code></pre></div></div>
+<p>The named window feature solves this repetition problem.</p>
+</section>
+<section id="named-window-functions" class="level2">
+<h2 data-anchor-id="named-window-functions">Named window functions</h2>
+<p>I’ll now rewrite the query using a named window. This allows me to define the window once and reuse it across all three calculations.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb8-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WITH</span> daily_sales <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> (</span>
+<span id="cb8-2">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb8-3">        <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">CAST</span>(<span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">date</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> <span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">DATE</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> sales_date,</span>
+<span id="cb8-4">        <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>,</span>
+<span id="cb8-5">        <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(ext_price) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> daily_revenue</span>
+<span id="cb8-6">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb8-7">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">GROUP</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span></span>
+<span id="cb8-8">)</span>
+<span id="cb8-9"></span>
+<span id="cb8-10"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb8-11">    sales_date,</span>
+<span id="cb8-12">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>,</span>
+<span id="cb8-13"></span>
+<span id="cb8-14">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">AVG</span>(daily_revenue) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">OVER</span> sales_window <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> avg_7day_sales,</span>
+<span id="cb8-15">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">MIN</span>(daily_revenue) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">OVER</span> sales_window <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> min_7day_sales,</span>
+<span id="cb8-16">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">MAX</span>(daily_revenue) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">OVER</span> sales_window <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> max_7day_sales</span>
+<span id="cb8-17"></span>
+<span id="cb8-18"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> daily_sales</span>
+<span id="cb8-19"></span>
+<span id="cb8-20">WINDOW sales_window <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> (</span>
+<span id="cb8-21">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">PARTITION</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span></span>
+<span id="cb8-22">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> sales_date</span>
+<span id="cb8-23">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">RANGE</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BETWEEN</span> <span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">INTERVAL</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span> DAYS <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">PRECEDING</span></span>
+<span id="cb8-24">          <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AND</span> <span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">INTERVAL</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span> DAYS <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FOLLOWING</span></span>
+<span id="cb8-25">);</span></code></pre></div></div>
+<pre class="{txt}"><code>┌────────────┬──────────┬────────────────────┬────────────────┬────────────────────┐
+│ sales_date │ category │   avg_7day_sales   │ min_7day_sales │   max_7day_sales   │
+│    date    │ varchar  │       double       │     double     │       double       │
+├────────────┼──────────┼────────────────────┼────────────────┼────────────────────┤
+│ 2013-10-05 │ Hat      │             352.56 │         281.82 │              423.3 │
+│ 2013-10-07 │ Hat      │             250.41 │          46.11 │              423.3 │
+│ 2013-10-09 │ Hat      │             634.43 │          46.11 │            1575.36 │
+│ 2013-10-12 │ Hat      │ 500.73249999999996 │          46.11 │            1575.36 │
+│ 2013-10-13 │ Hat      │  652.2733333333333 │          171.7 │            1575.36 │
+│     ·      │  ·       │          ·         │            ·   │               ·    │
+│     ·      │  ·       │          ·         │            ·   │               ·    │
+│     ·      │  ·       │          ·         │            ·   │               ·    │
+│ 2014-09-26 │ Sweater  │  825.7071428571429 │         256.96 │ 1594.8600000000001 │
+│ 2014-09-27 │ Sweater  │  970.5228571428571 │         256.96 │ 1594.8600000000001 │
+│ 2014-09-28 │ Sweater  │ 1013.4216666666667 │         256.96 │ 1594.8600000000001 │
+│ 2014-09-29 │ Sweater  │           1046.422 │         256.96 │ 1594.8600000000001 │
+│ 2014-09-30 │ Sweater  │          1029.1975 │         256.96 │ 1594.8600000000001 │
+└────────────┴──────────┴────────────────────┴────────────────┴────────────────────┘
+  639 rows (10 shown)          use .last to show entire result           5 columns</code></pre>
+<p>Now the complex window definition lives in one place. Whenever DuckDB encounters <code>OVER sales_window</code>, it uses the entire window definition associated with that name.</p>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Tip
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>It helps to think of a named window as being similar to a CTE. A CTE gives a query a reusable name, while a named window gives a window definition a reusable name.</p>
+</div>
+</div>
+</section>
+<section id="practical-business-question" class="level2">
+<h2 data-anchor-id="practical-business-question">Practical business question</h2>
+<p>Now that I’ve explained what a named window is and how to use it, let’s look at a business question a client wanted answered:</p>
+<p><em>Which days had sales performance that was unusually strong or weak compared with nearby days in the same product category?</em></p>
+<p>To understand how to answer this question, I’ll start by looking at the part of the query that calculates the percentile distributions.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb10-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WITH</span> daily_category_sales <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> (</span>
+<span id="cb10-2">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb10-3">        <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">CAST</span>(<span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">date</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> <span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">DATE</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> sales_date,</span>
+<span id="cb10-4">        <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>,</span>
+<span id="cb10-5">        <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(ext_price) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> daily_revenue</span>
+<span id="cb10-6">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb10-7">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">GROUP</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span></span>
+<span id="cb10-8">)</span>
+<span id="cb10-9"></span>
+<span id="cb10-10"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb10-11">    sales_date,</span>
+<span id="cb10-12">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>,</span>
+<span id="cb10-13">    daily_revenue,</span>
+<span id="cb10-14"></span>
+<span id="cb10-15">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">ROUND</span>(<span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">MIN</span>(daily_revenue) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">OVER</span> seven_days, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> local_min,</span>
+<span id="cb10-16">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">ROUND</span>(<span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">MAX</span>(daily_revenue) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">OVER</span> seven_days, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> local_max,</span>
+<span id="cb10-17"></span>
+<span id="cb10-18">    QUANTILE(</span>
+<span id="cb10-19">        daily_revenue,</span>
+<span id="cb10-20">        [<span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.25</span>, <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.50</span>, <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.75</span>]</span>
+<span id="cb10-21">    ) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">OVER</span> seven_days <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> quartiles</span>
+<span id="cb10-22"></span>
+<span id="cb10-23"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> daily_category_sales</span>
+<span id="cb10-24"></span>
+<span id="cb10-25">WINDOW seven_days <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> (</span>
+<span id="cb10-26">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">PARTITION</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span></span>
+<span id="cb10-27">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> sales_date</span>
+<span id="cb10-28">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">RANGE</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BETWEEN</span> <span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">INTERVAL</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span> DAYS <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">PRECEDING</span></span>
+<span id="cb10-29">          <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AND</span> <span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">INTERVAL</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span> DAYS <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FOLLOWING</span></span>
+<span id="cb10-30">)</span>
+<span id="cb10-31"></span>
+<span id="cb10-32"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>, sales_date;</span></code></pre></div></div>
+<pre class="{txt}"><code>┌────────────┬──────────┬────────────────────┬───────────┬───────────┬────────────────────────────────────────┐
+│ sales_date │ category │   daily_revenue    │ local_min │ local_max │               quartiles                │
+│    date    │ varchar  │       double       │  double   │  double   │                double[]                │
+├────────────┼──────────┼────────────────────┼───────────┼───────────┼────────────────────────────────────────┤
+│ 2013-10-05 │ Hat      │              423.3 │    281.82 │     423.3 │ [281.82, 281.82, 423.3]                │
+│ 2013-10-07 │ Hat      │             281.82 │     46.11 │     423.3 │ [46.11, 281.82, 423.3]                 │
+│ 2013-10-09 │ Hat      │              46.11 │     46.11 │   1575.36 │ [46.11, 281.82, 1575.36]               │
+│ 2013-10-12 │ Hat      │            1575.36 │     46.11 │   1575.36 │ [46.11, 171.7, 209.76]                 │
+│ 2013-10-13 │ Hat      │             209.76 │     171.7 │   1575.36 │ [171.7, 209.76, 1575.36]               │
+│     ·      │  ·       │                ·   │       ·   │      ·    │            ·                           │
+│     ·      │  ·       │                ·   │       ·   │      ·    │            ·                           │
+│     ·      │  ·       │                ·   │       ·   │      ·    │            ·                           │
+│ 2014-09-26 │ Sweater  │            1115.32 │    256.96 │   1594.86 │ [403.97, 847.29, 1115.32]              │
+│ 2014-09-27 │ Sweater  │             847.29 │    256.96 │   1594.86 │ [713.13, 848.4200000000001, 1417.6799… │
+│ 2014-09-28 │ Sweater  │             256.96 │    256.96 │   1594.86 │ [847.29, 848.4200000000001, 1417.6799… │
+│ 2014-09-29 │ Sweater  │ 1594.8600000000001 │    256.96 │   1594.86 │ [847.29, 1115.32, 1417.6799999999998]  │
+│ 2014-09-30 │ Sweater  │ 1417.6799999999998 │    256.96 │   1594.86 │ [256.96, 847.29, 1417.6799999999998]   │
+└────────────┴──────────┴────────────────────┴───────────┴───────────┴────────────────────────────────────────┘
+  639 rows (10 shown)                        use .last to show entire result                        6 columns</code></pre>
+<p>So, how do we make sense of these results? Consider the first row:</p>
+<ul>
+<li><em>daily_revenue</em> = 423.3: Hat sales generated $423.30 that day.</li>
+<li><em>local_min</em> = 281.82: The lowest Hat revenue observed within the surrounding seven-day window.</li>
+<li><em>local_max</em> = 423.3: The highest Hat revenue observed within the surrounding seven-day window.</li>
+<li><em>quartiles</em> = [281.82, 281.82, 423.3]</li>
+</ul>
+<p>Here’s what the values in <em>quartiles</em> represent:</p>
+<ul>
+<li><strong>Q1</strong> or <strong>25<sup>th</sup> percentile</strong> = $281.82 - This means about a quarter of the transactions in this local 7-day period were worth $281.82 or less.</li>
+<li><strong>Median</strong> or <strong>50<sup>th</sup> percentile</strong> = $281.82 - This means half of the transactions are smaller and half are larger than $281.82.</li>
+<li><strong>Q3</strong> or <strong>75<sup>th</sup> percentile</strong> = $423.30 - This means 75% of transactions are below $423.30.</li>
+</ul>
+<p>Now that I know the typical range of sales, represented by the first and third quartiles (Q1 and Q3), I can classify each day as unusually low, typical, or unusually high by comparing its daily revenue against these values. Here’s the query that answers the business question.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb12-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WITH</span> daily_category_sales <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> (</span>
+<span id="cb12-2">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb12-3">        <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">CAST</span>(<span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">date</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> <span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">DATE</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> sales_date,</span>
+<span id="cb12-4">        <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>,</span>
+<span id="cb12-5">        <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(ext_price) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> daily_revenue</span>
+<span id="cb12-6">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb12-7">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">GROUP</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span></span>
+<span id="cb12-8">),</span>
+<span id="cb12-9"></span>
+<span id="cb12-10">category_stats <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> (</span>
+<span id="cb12-11">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb12-12">        sales_date,</span>
+<span id="cb12-13">        <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>,</span>
+<span id="cb12-14">        daily_revenue,</span>
+<span id="cb12-15"></span>
+<span id="cb12-16">        QUANTILE(</span>
+<span id="cb12-17">            daily_revenue,</span>
+<span id="cb12-18">            [<span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.25</span>, <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.75</span>]</span>
+<span id="cb12-19">        ) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">OVER</span> seven_days <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> quartiles</span>
+<span id="cb12-20"></span>
+<span id="cb12-21">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> daily_category_sales</span>
+<span id="cb12-22"></span>
+<span id="cb12-23">    WINDOW seven_days <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> (</span>
+<span id="cb12-24">        <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">PARTITION</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span></span>
+<span id="cb12-25">        <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> sales_date</span>
+<span id="cb12-26">        <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">RANGE</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BETWEEN</span> <span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">INTERVAL</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span> DAYS <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">PRECEDING</span></span>
+<span id="cb12-27">              <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AND</span> <span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">INTERVAL</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span> DAYS <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FOLLOWING</span></span>
+<span id="cb12-28">    )</span>
+<span id="cb12-29">)</span>
+<span id="cb12-30"></span>
+<span id="cb12-31"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb12-32">    sales_date,</span>
+<span id="cb12-33">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>,</span>
+<span id="cb12-34">    daily_revenue,</span>
+<span id="cb12-35">    quartiles[<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>] <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> q1,</span>
+<span id="cb12-36">    quartiles[<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>] <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> q3,</span>
+<span id="cb12-37"></span>
+<span id="cb12-38">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">CASE</span></span>
+<span id="cb12-39">        <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHEN</span> daily_revenue <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&lt;</span> quartiles[<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>]</span>
+<span id="cb12-40">            <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">THEN</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'Unusually Low'</span></span>
+<span id="cb12-41"></span>
+<span id="cb12-42">        <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHEN</span> daily_revenue <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&gt;</span> quartiles[<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>]</span>
+<span id="cb12-43">            <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">THEN</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'Unusually High'</span></span>
+<span id="cb12-44"></span>
+<span id="cb12-45">        <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ELSE</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'Typical'</span></span>
+<span id="cb12-46">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">END</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> sales_flag</span>
+<span id="cb12-47"></span>
+<span id="cb12-48"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> category_stats</span>
+<span id="cb12-49"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>, sales_date;</span></code></pre></div></div>
+<pre class="{txt}"><code>┌────────────┬──────────┬────────────────────┬────────┬────────────────────┬────────────────┐
+│ sales_date │ category │   daily_revenue    │   q1   │         q3         │   sales_flag   │
+│    date    │ varchar  │       double       │ double │       double       │    varchar     │
+├────────────┼──────────┼────────────────────┼────────┼────────────────────┼────────────────┤
+│ 2013-10-05 │ Hat      │              423.3 │ 281.82 │              423.3 │ Typical        │
+│ 2013-10-07 │ Hat      │             281.82 │  46.11 │              423.3 │ Typical        │
+│ 2013-10-09 │ Hat      │              46.11 │  46.11 │            1575.36 │ Typical        │
+│ 2013-10-12 │ Hat      │            1575.36 │  46.11 │             209.76 │ Unusually High │
+│ 2013-10-13 │ Hat      │             209.76 │  171.7 │            1575.36 │ Typical        │
+│     ·      │  ·       │                ·   │    ·   │               ·    │    ·           │
+│     ·      │  ·       │                ·   │    ·   │               ·    │    ·           │
+│     ·      │  ·       │                ·   │    ·   │               ·    │    ·           │
+│ 2014-09-26 │ Sweater  │            1115.32 │ 403.97 │            1115.32 │ Typical        │
+│ 2014-09-27 │ Sweater  │             847.29 │ 713.13 │ 1417.6799999999998 │ Typical        │
+│ 2014-09-28 │ Sweater  │             256.96 │ 847.29 │ 1417.6799999999998 │ Unusually Low  │
+│ 2014-09-29 │ Sweater  │ 1594.8600000000001 │ 847.29 │ 1417.6799999999998 │ Unusually High │
+│ 2014-09-30 │ Sweater  │ 1417.6799999999998 │ 256.96 │ 1417.6799999999998 │ Typical        │
+└────────────┴──────────┴────────────────────┴────────┴────────────────────┴────────────────┘
+  639 rows (10 shown)               use .last to show entire result               6 columns</code></pre>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Note
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>The <em>quartiles</em> column contains a list of values for each row, such as <code>[281.82, 281.82, 423.3]</code>. Using <code>quartiles[1]</code> in the query above retrieves the first element of that list, which in this case is 281.82. Similarly, <code>quartiles[2]</code> retrieves the second element.</p>
+</div>
+</div>
+<p>Now we can easily identify which days had unusually strong or weak sales compared with nearby days in the same product category. This gives us a simple way to flag sales performance that deviates from the typical range.</p>
+</section>
+<section id="what-to-remember" class="level2">
+<h2 data-anchor-id="what-to-remember">What to remember</h2>
+<p>Named windows let you define a complex window once and reuse it across multiple window functions. This makes analytical SQL easier to read, maintain, and modify, particularly when several calculations rely on the same window definition.</p>
+
+
+</section>
+
+ ]]></description>
+  <category>sql</category>
+  <category>data analysis</category>
+  <guid>https://www.conterval.com/blog/named-windows-duckdb/</guid>
+  <pubDate>Thu, 03 Dec 2026 06:00:00 GMT</pubDate>
+</item>
 <item>
   <title>Fun with grouping sets and rollup in duckdb</title>
   <dc:creator>Joram Mutenge</dc:creator>
@@ -563,6 +1633,8 @@ font-style: inherit;">FIRST</span>;</span></code></pre></div></div>
 </section>
 
  ]]></description>
+  <category>sql</category>
+  <category>data analysis</category>
   <guid>https://www.conterval.com/blog/grouping-sets-and-rollup/</guid>
   <pubDate>Sat, 28 Nov 2026 06:00:00 GMT</pubDate>
 </item>
@@ -956,6 +2028,7 @@ font-style: inherit;">=</span> s1.sku</span>
 </section>
 
  ]]></description>
+  <category>sql</category>
   <category>data analysis</category>
   <guid>https://www.conterval.com/blog/subqueries-in-duckdb/</guid>
   <pubDate>Wed, 25 Nov 2026 06:00:00 GMT</pubDate>
@@ -1636,6 +2709,7 @@ font-style: inherit;">ALL</span>;</span></code></pre></div></div>
 </section>
 
  ]]></description>
+  <category>sql</category>
   <category>data analysis</category>
   <guid>https://www.conterval.com/blog/duckdb-group-by-with-null/</guid>
   <pubDate>Mon, 23 Nov 2026 06:00:00 GMT</pubDate>
@@ -16002,122 +17076,6 @@ font-style: inherit;">'Truncated_by_10min'</span>))</span>
   <category>100DaysOfPolars</category>
   <guid>https://www.conterval.com/blog/rounding-down-time-values-polars/</guid>
   <pubDate>Fri, 19 Dec 2025 06:00:00 GMT</pubDate>
-</item>
-<item>
-  <title>Use title case on text in polars</title>
-  <dc:creator>Joram Mutenge</dc:creator>
-  <link>https://www.conterval.com/blog/use-title-case-on-text-polars/</link>
-  <description><![CDATA[ 
-
-
-
-
-<p>You have a table with authors in one column and the books they wrote in another. However, the book titles are all in lowercase, which is not the standard formatting for book titles.</p>
-<div id="0ff4934f" class="cell" data-execution_count="1">
-<div class="cell-output cell-output-display" data-execution_count="1">
-<div><style>
-.dataframe > thead > tr,
-.dataframe > tbody > tr {
-  text-align: right;
-  white-space: pre-wrap;
-}
-</style>
-<small>shape: (4, 2)</small>
-<table class="dataframe caption-top table table-sm table-striped small" data-border="1">
-<thead>
-<tr class="header">
-<th data-quarto-table-cell-role="th">Author</th>
-<th data-quarto-table-cell-role="th">Book</th>
-</tr>
-<tr class="even">
-<td>str</td>
-<td>str</td>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>"Harper Lee"</td>
-<td>"to kill a mocking bird"</td>
-</tr>
-<tr class="even">
-<td>"F. Scott Fitzgerald"</td>
-<td>"this side of paradise"</td>
-</tr>
-<tr class="odd">
-<td>"Haruki Murakami"</td>
-<td>"men without women"</td>
-</tr>
-<tr class="even">
-<td>"Binwell Sinyangwe"</td>
-<td>"quills of desire"</td>
-</tr>
-</tbody>
-</table>
-</div>
-</div>
-</div>
-<section id="use-title-case" class="level2">
-<h2 data-anchor-id="use-title-case">Use title case</h2>
-<p>You can format the book titles properly in the dataframe using the Polars expression <code>to_titlecase</code> like this:</p>
-<div id="c8e62684" class="cell" data-execution_count="2">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1">(df</span>
-<span id="cb1-2"> .with_columns(pl.col(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">'Book'</span>).<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">str</span>.to_titlecase())</span>
-<span id="cb1-3"> )</span></code></pre></div></div>
-<div class="cell-output cell-output-display" data-execution_count="2">
-<div><style>
-.dataframe > thead > tr,
-.dataframe > tbody > tr {
-  text-align: right;
-  white-space: pre-wrap;
-}
-</style>
-<small>shape: (4, 2)</small>
-<table class="dataframe caption-top table table-sm table-striped small" data-border="1">
-<thead>
-<tr class="header">
-<th data-quarto-table-cell-role="th">Author</th>
-<th data-quarto-table-cell-role="th">Book</th>
-</tr>
-<tr class="even">
-<td>str</td>
-<td>str</td>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>"Harper Lee"</td>
-<td>"To Kill A Mocking Bird"</td>
-</tr>
-<tr class="even">
-<td>"F. Scott Fitzgerald"</td>
-<td>"This Side Of Paradise"</td>
-</tr>
-<tr class="odd">
-<td>"Haruki Murakami"</td>
-<td>"Men Without Women"</td>
-</tr>
-<tr class="even">
-<td>"Binwell Sinyangwe"</td>
-<td>"Quills Of Desire"</td>
-</tr>
-</tbody>
-</table>
-</div>
-</div>
-</div>
-<p>Learn more ways to use Polars in my <a href="https://www.udemy.com/course/analyzing-data-with-polars-in-python/">Polars course</a>.</p>
-
-
-</section>
-
- ]]></description>
-  <category>100DaysOfPolars</category>
-  <guid>https://www.conterval.com/blog/use-title-case-on-text-polars/</guid>
-  <pubDate>Thu, 18 Dec 2025 06:00:00 GMT</pubDate>
 </item>
 </channel>
 </rss>
