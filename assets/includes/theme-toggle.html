@@ -1,0 +1,22 @@
+<script>
+  // Quarto already follows the system light/dark setting until the visitor
+  // clicks the toggle, and remembers that click. This adds one thing, matching
+  // the personal blog: toggling back to the system's own mode forgets the
+  // choice, so the site follows the system again.
+  (function () {
+    var toggle = window.quartoToggleColorScheme;
+    if (!toggle) return;
+    var systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+    window.quartoToggleColorScheme = function () {
+      toggle();
+      var dark = document.body.classList.contains("quarto-dark");
+      if (dark === systemDark.matches) {
+        try { localStorage.removeItem("quarto-color-scheme"); } catch (e) {}
+      }
+    };
+    document.querySelectorAll(".quarto-color-scheme-toggle").forEach(function (el) {
+      el.title = "Toggle light/dark mode";
+      el.setAttribute("aria-label", "Toggle light/dark mode");
+    });
+  })();
+</script>

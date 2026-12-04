@@ -87,7 +87,21 @@ You may be wondering why I go through the trouble of building this dataset. The 
 
 ### Formula
 
-\\ \text{Mutenge Score} = 4 \cdot \tanh\left( \frac{ \dfrac{ \begin{cases} 2P + Q & \text{Movie } (S = 0) \\ 4P + Q & \text{Series } (S \> 0) \end{cases} }{1 + 0.5(8S - 1)} - \begin{cases} 3.5 & \text{Movie} \\ 2.0 & \text{Series} \end{cases} }{1.5} \right) \\
+$$\text{Mutenge Score} = 4 \cdot \tanh\left(
+\frac{
+\dfrac{
+\begin{cases}
+2P + Q & \text{Movie } (S = 0) \\
+4P + Q & \text{Series } (S > 0)
+\end{cases}
+}{1 + 0.5(8S - 1)}
+-
+\begin{cases}
+3.5 & \text{Movie} \\
+2.0 & \text{Series}
+\end{cases}
+}{1.5}
+\right)$$
 
 ------------------------------------------------------------------------
 
@@ -127,9 +141,9 @@ A fixed storytelling-length assumption used for normalization.
 
 ------------------------------------------------------------------------
 
-**\\α\\ (alpha) — exposure softening factor**
+$α$ (alpha) — exposure softening factor
 
-\\ \alpha = 0.5 \\
+$$\alpha = 0.5$$
 
 Controls how strongly long series are penalized.
 
@@ -141,7 +155,7 @@ Controls how strongly long series are penalized.
 
 **Exposure**
 
-\\ \text{Exposure} = 1 + \alpha \cdot (8S - 1) \\
+$$\text{Exposure} = 1 + \alpha \cdot (8S - 1)$$
 
 - Movies → exposure = 1
 - Series → grows sublinearly with seasons
@@ -151,7 +165,11 @@ Controls how strongly long series are penalized.
 
 **D₀(S) — Neutral density**
 
-\\ D_0(S) = \begin{cases} 3.5 & \text{Movie} \\ 2.0 & \text{Series} \end{cases} \\
+$$D_0(S) =
+\begin{cases}
+3.5 & \text{Movie} \\
+2.0 & \text{Series}
+\end{cases}$$
 
 - Represents “Good” (neutral enjoyment) per unit exposure.
 
@@ -159,7 +177,7 @@ Controls how strongly long series are penalized.
 
 **k — Sensitivity**
 
-\\ k = 1.5 \\
+$$k = 1.5$$
 
 Controls how quickly scores approach ±4.
 
@@ -179,13 +197,13 @@ Controls how quickly scores approach ±4.
 
 | **Parameter**       | **Value**         | **Meaning**                        |
 |:--------------------|:------------------|:-----------------------------------|
-| \\P\\               | number of persons | unique persons in the title        |
-| \\Q\\               | number of quotes  | unique quotes in the title         |
-| \\S\\               | number of seasons | 0 = movie, ≥1 = series             |
-| \\W(S)\\            | person weight     | 2 for movies, 4 for series         |
+| $P$                 | number of persons | unique persons in the title        |
+| $Q$                 | number of quotes  | unique quotes in the title         |
+| $S$                 | number of seasons | 0 = movie, ≥1 = series             |
+| $W(S)$              | person weight     | 2 for movies, 4 for series         |
 | Episodes per season | 8                 | exposure constant                  |
-| \\α\\               | 0.5               | exposure softening factor          |
-| \\D\\₀\\(S)\\       | neutral density   | 3.5 movies, 2.0 series             |
+| $α$                 | 0.5               | exposure softening factor          |
+| $D$₀$(S)$           | neutral density   | 3.5 movies, 2.0 series             |
 | k                   | 1.5               | sensitivity for `tanh` compression |
 | Score range         | \[-4, +4\]        | bounded via `tanh`                 |
 

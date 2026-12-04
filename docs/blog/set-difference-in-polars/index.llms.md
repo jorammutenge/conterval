@@ -14,7 +14,7 @@ Published
 
 Polars provides a special type of join that lets you retrieve items in dataframe 1 that do not have a match in dataframe 2. This works like set difference in mathematics.
 
-\\ \text{set A} - \text{set B} \\
+$$\text{set A} - \text{set B}$$
 
 Below are two dataframes to be joined.
 

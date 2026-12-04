@@ -82,15 +82,15 @@ This math is quite involving, but it’s easy to follow along with the data.
 
 Here are the formulas for calculating the rolling sum for the rows of each bread type.
 
-\\\text{Row 1} = \text{Jan} + \text{Feb} + \text{Mar}\\
+$$\text{Row 1} = \text{Jan} + \text{Feb} + \text{Mar}$$
 
-\\\text{Row 2} = \text{Feb} + \text{Mar} + \text{Apr}\\
+$$\text{Row 2} = \text{Feb} + \text{Mar} + \text{Apr}$$
 
-\\\text{...}\\
+$$\text{...}$$
 
-\\\text{Second Last Row} = \text{Nov} + \text{Dec}\\
+$$\text{Second Last Row} = \text{Nov} + \text{Dec}$$
 
-\\\text{Last Row} = \text{Dec}\\
+$$\text{Last Row} = \text{Dec}$$
 
 And here is a visualization showing the calculated rolling sum values for each row of brown bread.
 
@@ -246,7 +246,7 @@ shape: (2, 5)
 
 Here’s the formula we used to calculate the percentage or weight for each bread type. Let’s focus on brown bread for the month of January.
 
-\\\\ \text{ of Brown Bread} = \frac{\text{January Rol\\3month}}{\text{January Rol\\3month} + \text{White Bread January Rol\\3month}}\\
+$$\% \text{ of Brown Bread} = \frac{\text{January Rol\_3month}}{\text{January Rol\_3month} + \text{White Bread January Rol\_3month}}$$
 
 We are dividing each Rol_3month value for every bread type by the sum of the Rol_3month values for both bread types. Let’s put this into code. Also, we don’t need *Sales_List*, so we’ll drop it.
 

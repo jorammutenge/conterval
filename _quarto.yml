@@ -15,11 +15,14 @@ website:
     tracking-id: "G-5Y1ZXKXMBX"
     anonymize-ip: true
   navbar:
-    logo: assets/images/logo.png
-    logo-alt: "Conterval home"
+    logo:
+      light:
+        path: assets/images/logo.png
+        alt: "Conterval home"
+      dark:
+        path: assets/images/logo-dark.png
+        alt: "Conterval home"
     title: false
-    background: "#ffffff"
-    foreground: "#191970"
     collapse-below: lg
     right:
       - text: Services
@@ -60,8 +63,14 @@ website:
 
 format:
   html:
-    theme: [brand, assets/styles/custom.scss]
-    syntax-highlighting: assets/styles/conterval.theme
+    theme:
+      light: [brand, assets/styles/custom.scss]
+      dark: [brand, assets/styles/custom.scss, assets/styles/dark.scss]
+    respect-user-color-scheme: true
+    syntax-highlighting:
+      light: assets/styles/conterval.theme
+      dark: assets/styles/conterval-dark.theme
+    include-after-body: assets/includes/theme-toggle.html
     code-copy: true
     toc: true
     anchor-sections: false

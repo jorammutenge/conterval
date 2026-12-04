@@ -1,3 +1,5 @@
+[Skip to main content](#quarto-content)
+
 # Books
 
 Books

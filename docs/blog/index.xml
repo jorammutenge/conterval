@@ -20,6 +20,7 @@
 
 
 
+
 <p>Most of the SQL consulting work I do with clients involves writing window functions. This isn’t surprising. Clients often want to know how sales on a particular day compare with sales around that date. However, window functions can become tedious to maintain, especially when a client asks you to include additional calculations that use the same window. Fortunately, named windows help simplify this process.</p>
 <section id="the-dataset" class="level2">
 <h2 data-anchor-id="the-dataset">The dataset</h2>
@@ -1090,6 +1091,7 @@ Note
 
 
 
+
 <p>For a long time, I didn’t understand <code>GROUPING SETS</code> and <code>ROLLUP</code> in SQL. However, after reading the DuckDB documentation, I finally understand how they work. If I found these concepts confusing, there are probably others who do too. In this article, I’ll explain how <code>GROUPING SETS</code> and <code>ROLLUP</code> work, and introduce another operation called <code>CUBE</code>.</p>
 <section id="the-dataset" class="level2">
 <h2 data-anchor-id="the-dataset">The dataset</h2>
@@ -1647,6 +1649,7 @@ font-style: inherit;">FIRST</span>;</span></code></pre></div></div>
 
 
 
+
 <p>Most business questions cannot be answered with a single query. Instead, they require multiple queries. Fortunately, you can nest those queries into a single query and execute them together to get your answer. This is where subqueries come into the picture. Subqueries are useful because they make your SQL code easier to understand and reason about. In this article, I’ll explore the two types of subqueries: correlated and uncorrelated.</p>
 <section id="the-dataset" class="level2">
 <h2 data-anchor-id="the-dataset">The dataset</h2>
@@ -2038,6 +2041,7 @@ font-style: inherit;">=</span> s1.sku</span>
   <dc:creator>Joram Mutenge</dc:creator>
   <link>https://www.conterval.com/blog/duckdb-group-by-with-null/</link>
   <description><![CDATA[ 
+
 
 
 
@@ -2719,6 +2723,7 @@ font-style: inherit;">ALL</span>;</span></code></pre></div></div>
   <dc:creator>Joram Mutenge</dc:creator>
   <link>https://www.conterval.com/blog/advanced-pivot-tables-in-polars/</link>
   <description><![CDATA[ 
+
 
 
 
@@ -5066,6 +5071,7 @@ font-style: inherit;">'won'</span>]))</span>
 
 
 
+
 <style>
 @font-face {
     font-family: 'Harmonia Sans Pro Cyr';
@@ -7267,6 +7273,7 @@ font-style: inherit;">0</span>)</span>
   <dc:creator>Joram Mutenge</dc:creator>
   <link>https://www.conterval.com/blog/select-subsets-of-rows-and-columns-pandas-polars/</link>
   <description><![CDATA[ 
+
 
 
 
@@ -14139,6 +14146,7 @@ font-style: inherit;">;</span></span></code></pre></div></div>
 
 
 
+
 <p>A few days ago, I needed to create slides for a PyCon talk I’ll be giving on May 16 in Long Beach, California. Since I was going to be showing a lot of code in my talk, I didn’t want to use PowerPoint to create the slides because that would have been too tedious. Instead, I opted for Quarto, a publishing system that is particularly suitable for scientific and technical writing. I’m already familiar with Quarto because I use it to write all my blog content, so using it to create slides didn’t require much learning. However, there was one problem.</p>
 <section id="submitting-the-slides-to-pycon" class="level2">
 <h2 data-anchor-id="submitting-the-slides-to-pycon">Submitting the slides to pycon</h2>
@@ -14185,6 +14193,7 @@ font-style: inherit;">&gt;</span>.pdf</span></code></pre></div></div>
   <dc:creator>Joram Mutenge</dc:creator>
   <link>https://www.conterval.com/blog/writing-my-polars-book/</link>
   <description><![CDATA[ 
+
 
 
 
@@ -14257,6 +14266,7 @@ font-style: inherit;">&gt;</span>.pdf</span></code></pre></div></div>
   <dc:creator>Joram Mutenge</dc:creator>
   <link>https://www.conterval.com/blog/structs-in-rust/</link>
   <description><![CDATA[ 
+
 
 
 
@@ -15437,6 +15447,7 @@ Rating: 6.5</code></pre>
 
 
 
+
 <p>Yesterday, I watched the first episode of <em>The Apprentice</em> season 20. I’m an avid fan of the show because it not only entertains me, but also teaches me business lessons. In yesterday’s episode, I learned an uncomfortable business lesson from the first contestant to be fired, Georgina Newton.</p>
 <section id="in-business-you-will-ruffle-feathers" class="level2">
 <h2 data-anchor-id="in-business-you-will-ruffle-feathers">In business you will ruffle feathers</h2>
@@ -15466,6 +15477,7 @@ Rating: 6.5</code></pre>
   <dc:creator>Joram Mutenge</dc:creator>
   <link>https://www.conterval.com/blog/equality-with-null-polars/</link>
   <description><![CDATA[ 
+
 
 
 
@@ -15651,6 +15663,7 @@ font-style: inherit;">'Week_3'</span>).is_null())</span>
 
 
 
+
 <p>As a huge fan of the Polars data analysis library, I often find myself testing its capabilities to their limits. For example, I wanted to see whether I could implement the FizzBuzz challenge using Polars alone. No Python functions, just pure Polars. I will admit that I initially thought this would be beyond Polars’ capabilities. Spoiler alert, I was wrong.</p>
 <p>As a refresher on what FizzBuzz is, I refer you to my other post titled <a href="https://www.conterval.com/blog/fizzbuzz-in-rust/index.html">Can you do FizzBuzz in rust?</a></p>
 <section id="implementing-fizzbuzz-in-polars" class="level2">
@@ -15791,6 +15804,7 @@ font-style: inherit;">'Num'</span>)</span>
   <dc:creator>Joram Mutenge</dc:creator>
   <link>https://www.conterval.com/blog/movies-and-series-watched-2025/</link>
   <description><![CDATA[ 
+
 
 
 
@@ -16415,6 +16429,7 @@ font-style: inherit;">31</span>)</span>
 
 
 
+
 <p>The representation of dates in data varies from region to region. In the USA, for instance, dates begin with the month rather than the day. Polars allows you to change how your dates are displayed depending on your audience. Below is a dataframe showing date values.</p>
 <div id="040855e8" class="cell" data-execution_count="1">
 <div class="cell-output cell-output-display" data-execution_count="1">
@@ -16529,6 +16544,7 @@ font-style: inherit;"> %B, %Y'</span>),)</span>
   <dc:creator>Joram Mutenge</dc:creator>
   <link>https://www.conterval.com/blog/json-to-tabular-data/</link>
   <description><![CDATA[ 
+
 
 
 
@@ -16710,6 +16726,7 @@ font-style: inherit;">1</span>)</span></code></pre></div></div>
 
 
 
+
 <p>You have a table of passwords and, for some reason, you want to count the number of digits in each password. This is possible using Polars. Below is a dataframe of passwords.</p>
 <div id="04aafd91" class="cell" data-execution_count="1">
 <div class="cell-output cell-output-display" data-execution_count="1">
@@ -16818,6 +16835,7 @@ font-style: inherit;">'Num_of_Digits'</span>))</span>
   <dc:creator>Joram Mutenge</dc:creator>
   <link>https://www.conterval.com/blog/from-many-rows-to-one/</link>
   <description><![CDATA[ 
+
 
 
 
@@ -16967,6 +16985,7 @@ font-style: inherit;">'Phone_No'</span>))</span>
   <dc:creator>Joram Mutenge</dc:creator>
   <link>https://www.conterval.com/blog/rounding-down-time-values-polars/</link>
   <description><![CDATA[ 
+
 
 
 

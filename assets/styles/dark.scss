@@ -1,0 +1,82 @@
+/*-- scss:defaults --*/
+// Dark mode: layered on top of brand + custom.scss for the dark theme only.
+// These replace the !default colours in custom.scss, keeping the logo's
+// navy-to-lavender family but turned around for a deep navy page.
+$navy: #e6e6ff;        // strong text
+$cobalt: #9898ff;      // accent links
+$periwinkle: #7a7aff;
+$mist: #a9a9ff;
+$ink: #dadaef;         // body text
+$slate: #a3a3c6;       // muted text
+$tint: #17173d;        // tinted panels
+$rule: #2a2a58;        // hairlines
+$page-bg: #0e0e26;
+$band-bg: #17174a;
+$btn-bg: #3d3df5;
+$btn-hover-bg: #5151fb;
+
+// Bootstrap and brand values that custom.scss doesn't own.
+$body-bg: $page-bg;
+$body-color: $ink;
+$headings-color: $navy;
+$link-color: $cobalt;
+$link-hover-color: $navy;
+$primary: $btn-bg;
+$code-color: #cfcfff;
+$code-bg: $tint;
+$code-block-bg: $tint;     // code blocks and the code-annotation gutter
+$border-color: $rule;
+$navbar-bg: $page-bg;
+$navbar-fg: $navy;
+$footer-bg: $page-bg;
+$text-muted: $slate;
+// Colours brand.yml derives from navy/ink that would vanish on a dark page.
+$foreground: $ink;
+$background: $page-bg;
+$pre-color: $ink;
+$secondary: $slate;
+$tertiary: $periwinkle;
+$light: $tint;
+$body-secondary-color: $slate;
+$body-secondary: $slate;
+$body-tertiary-color: $periwinkle;
+$body-tertiary: $slate;
+$figure-caption-color: $slate;
+$table-caption-color: $slate;
+$input-placeholder-color: $slate;
+// Bootstrap pieces that fall back to its light greys: the blog's Filter box,
+// pagination, dropdowns, list hovers and the like.
+$input-group-addon-bg: $page-bg;
+$input-group-addon-color: $slate;
+$input-group-addon-border-color: $rule;
+$input-disabled-bg: $tint;
+$dropdown-border-color: $rule;
+$dropdown-divider-bg: $rule;
+$dropdown-link-hover-bg: $tint;
+$list-group-hover-bg: $tint;
+$list-group-action-active-bg: $rule;
+$pagination-hover-bg: $tint;
+$pagination-focus-bg: $tint;
+$pagination-disabled-bg: $page-bg;
+$pagination-disabled-color: $slate;
+$popover-header-bg: $tint;
+$form-file-button-bg: $tint;
+$form-file-button-hover-bg: $rule;
+$progress-bg: $tint;
+$nav-tabs-link-hover-border-color: $rule $rule $rule;
+$nav-tabs-link-active-color: $navy;
+$card-border-color: $rule;
+$toc-inactive-border: $rule;
+$blockquote-border-color: $rule;
+
+/*-- scss:rules --*/
+:root { color-scheme: dark; }   // dark native scrollbars (e.g. under wide code blocks)
+
+// Code-annotation numbers: in the gutter beside the code and in the list below it.
+code.sourceCode .code-annotation-anchor { color: $slate; border-color: $slate; }
+code.sourceCode .code-annotation-anchor.code-annotation-active,
+dl.code-annotation-container-grid dt[data-target-cell].code-annotation-active {
+  background-color: $cobalt; border-color: $cobalt; color: $page-bg;
+}
+.band-navy { border-block: 1px solid $rule; }
+.cta { background: $tint; }
