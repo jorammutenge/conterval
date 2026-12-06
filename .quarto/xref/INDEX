@@ -565,5 +565,8 @@
   },
   "blog/named-windows-duckdb/index.qmd": {
     "index.html": "b0f86222"
+  },
+  "blog/lag-and-lead-in-duckdb/index.qmd": {
+    "index.html": "9fb7a1ae"
   }
 }

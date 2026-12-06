@@ -8,6 +8,7 @@
   {
     "listing": "/blog/index.html",
     "items": [
+      "/blog/lag-and-lead-in-duckdb/index.html",
       "/blog/named-windows-duckdb/index.html",
       "/blog/grouping-sets-and-rollup/index.html",
       "/blog/subqueries-in-duckdb/index.html",
@@ -176,6 +177,7 @@
   {
     "listing": "/index.html",
     "items": [
+      "/blog/lag-and-lead-in-duckdb/index.html",
       "/blog/named-windows-duckdb/index.html",
       "/blog/grouping-sets-and-rollup/index.html",
       "/blog/subqueries-in-duckdb/index.html",

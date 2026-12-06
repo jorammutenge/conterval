@@ -2,6 +2,10 @@
 
 Thoughts and practical notes on data and AI.
 
+### [Lag and lead in duckdb](../blog/lag-and-lead-in-duckdb/index.llms.md)
+
+2026-12-05
+
 ### [Use named windows in duckdb to simplify business questions](../blog/named-windows-duckdb/index.llms.md)
 
 2026-12-03
