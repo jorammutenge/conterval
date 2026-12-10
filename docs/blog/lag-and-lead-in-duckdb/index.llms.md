@@ -14,7 +14,7 @@ Published
 
 One of the most powerful features of window functions is the ability to compare a row with another row in the same result set. Instead of treating each row in isolation, functions like `LAG` and `LEAD` allow me to “look backward” or “look forward” within an ordered set of data.
 
-I’ll use the (https://github.com/jorammutenge/learn-rust/blob/main/sample_sales.csv)\[clothing store sales dataset\] to answer some business questions using these two functions. Let me load the data into a table called *sales*.
+I’ll use the [clothing store sales dataset](https://github.com/jorammutenge/learn-rust/blob/main/sample_sales.csv) to answer some business questions using these two functions. Let me load the data into a table called *sales*.
 
 ``` sql
 CREATE TEMP TABLE sales AS (

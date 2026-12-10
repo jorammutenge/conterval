@@ -3322,7 +3322,7 @@
     "href": "blog/lag-and-lead-in-duckdb/index.html",
     "title": "Lag and lead in duckdb",
     "section": "",
-    "text": "One of the most powerful features of window functions is the ability to compare a row with another row in the same result set. Instead of treating each row in isolation, functions like LAG and LEAD allow me to “look backward” or “look forward” within an ordered set of data.\nI’ll use the (https://github.com/jorammutenge/learn-rust/blob/main/sample_sales.csv)[clothing store sales dataset] to answer some business questions using these two functions. Let me load the data into a table called sales.\nFinally I’ll rename some columns to remove spaces in their names."
+    "text": "One of the most powerful features of window functions is the ability to compare a row with another row in the same result set. Instead of treating each row in isolation, functions like LAG and LEAD allow me to “look backward” or “look forward” within an ordered set of data.\nI’ll use the clothing store sales dataset to answer some business questions using these two functions. Let me load the data into a table called sales.\nFinally I’ll rename some columns to remove spaces in their names."
   },
   {
     "objectID": "blog/lag-and-lead-in-duckdb/index.html#lag",

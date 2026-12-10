@@ -423,7 +423,7 @@ gtag('config', 'G-5Y1ZXKXMBX', { 'anonymize_ip': true});
 
 
 <p>One of the most powerful features of window functions is the ability to compare a row with another row in the same result set. Instead of treating each row in isolation, functions like <code>LAG</code> and <code>LEAD</code> allow me to “look backward” or “look forward” within an ordered set of data.</p>
-<p>I’ll use the (https://github.com/jorammutenge/learn-rust/blob/main/sample_sales.csv)[clothing store sales dataset] to answer some business questions using these two functions. Let me load the data into a table called <em>sales</em>.</p>
+<p>I’ll use the <a href="https://github.com/jorammutenge/learn-rust/blob/main/sample_sales.csv">clothing store sales dataset</a> to answer some business questions using these two functions. Let me load the data into a table called <em>sales</em>.</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> TEMP <span class="kw">TABLE</span> sales <span class="kw">AS</span> (</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">SELECT</span> <span class="op">*</span> <span class="kw">FROM</span> read_csv_auto(<span class="st">'https://raw.githubusercontent.com/jorammutenge/learn-rust/refs/heads/main/sample_sales.csv'</span>)</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>);</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
