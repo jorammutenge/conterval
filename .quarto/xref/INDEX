@@ -568,5 +568,8 @@
   },
   "blog/lag-and-lead-in-duckdb/index.qmd": {
     "index.html": "9fb7a1ae"
+  },
+  "blog/lateral-joins-in-duckdb/index.qmd": {
+    "index.html": "ec6b3fc2"
   }
 }

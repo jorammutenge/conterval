@@ -700,4 +700,8 @@
     <loc>https://www.conterval.com/blog/lag-and-lead-in-duckdb/index.html</loc>
     <lastmod>2026-12-10T04:15:08.005Z</lastmod>
   </url>
+  <url>
+    <loc>https://www.conterval.com/blog/lateral-joins-in-duckdb/index.html</loc>
+    <lastmod>2026-12-10T17:06:22.000Z</lastmod>
+  </url>
 </urlset>

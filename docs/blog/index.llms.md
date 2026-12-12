@@ -2,6 +2,10 @@
 
 Thoughts and practical notes on data and AI.
 
+### [Understanding lateral joins in duckdb](../blog/lateral-joins-in-duckdb/index.llms.md)
+
+2026-12-10
+
 ### [Lag and lead in duckdb](../blog/lag-and-lead-in-duckdb/index.llms.md)
 
 2026-12-05

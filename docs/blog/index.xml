@@ -10,7 +10,709 @@
 <atom:link href="https://www.conterval.com/blog/index.xml" rel="self" type="application/rss+xml"/>
 <description>Thoughts and practical notes on data and AI.</description>
 <generator>quarto-1.11.9</generator>
-<lastBuildDate>Sat, 05 Dec 2026 06:00:00 GMT</lastBuildDate>
+<lastBuildDate>Thu, 10 Dec 2026 06:00:00 GMT</lastBuildDate>
+<item>
+  <title>Understanding lateral joins in duckdb</title>
+  <dc:creator>Joram Mutenge</dc:creator>
+  <link>https://www.conterval.com/blog/lateral-joins-in-duckdb/</link>
+  <description><![CDATA[ 
+
+
+
+
+
+<p>Most SQL joins combine rows from two tables based on matching values. A <code>LATERAL</code> join is different because it allows a subquery to reference values from the current row of the outer query.</p>
+<p>When I first encountered lateral joins, I found the syntax more confusing than the concept itself. The most useful mental model is:</p>
+<pre class="{raw}"><code>FOR EACH ROW
+    run a query</code></pre>
+<p>The query can return zero, one, or many rows, and it can use values from the outer row while it executes.</p>
+<p>I’ll use the <a href="https://github.com/jorammutenge/learn-rust/blob/main/sample_sales.csv">clothing store sales dataset</a> to answer some business questions and show where a lateral join can be useful. Let me load the data into a table called <em>sales</em>.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb2-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">CREATE</span> TEMP <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TABLE</span> sales <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> (</span>
+<span id="cb2-2">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> read_csv_auto(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'https://raw.githubusercontent.com/jorammutenge/learn-rust/refs/heads/main/sample_sales.csv'</span>)</span>
+<span id="cb2-3">);</span></code></pre></div></div>
+<p>Finally I’ll rename some columns to remove spaces in their names.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb3-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ALTER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TABLE</span> sales <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">RENAME</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">COLUMN</span> <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">"Account Name"</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TO</span> account_name;</span>
+<span id="cb3-2"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ALTER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TABLE</span> sales <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">RENAME</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">COLUMN</span> <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">"unit price"</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TO</span> unit_price;</span>
+<span id="cb3-3"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ALTER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TABLE</span> sales <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">RENAME</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">COLUMN</span> <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">"ext price"</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TO</span> ext_price;</span></code></pre></div></div>
+<section id="lateral-join" class="level2">
+<h2 data-anchor-id="lateral-join">Lateral join</h2>
+<p>A lateral join typically looks like this:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb4-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> some_table t</span>
+<span id="cb4-2"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">CROSS</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">JOIN</span> LATERAL (</span>
+<span id="cb4-3">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span></span>
+<span id="cb4-4">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> another_table a</span>
+<span id="cb4-5">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> a.<span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">id</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> t.<span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">id</span></span>
+<span id="cb4-6">) x</span></code></pre></div></div>
+<p>Notice that the subquery references <code>t.id</code> from the outer query. This means DuckDB evaluates the subquery using values from the current row produced by the outer query. Unlike many SQL constructs, I think lateral joins are easier to understand through practical examples than through syntax diagrams.</p>
+</section>
+<section id="largest-purchase-per-customer" class="level2">
+<h2 data-anchor-id="largest-purchase-per-customer">Largest purchase per customer</h2>
+<p>A business question I can answer is: What was the largest purchase made by each customer?</p>
+<p>A traditional aggregate query could answer part of this question.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb5-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb5-2">    account_name,</span>
+<span id="cb5-3">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">MAX</span>(ext_price) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> largest_purchase</span>
+<span id="cb5-4"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb5-5"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">GROUP</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> account_name;</span></code></pre></div></div>
+<pre class="{raw}"><code>┌───────────────────────────────┬──────────────────┐
+│         account_name          │ largest_purchase │
+│            varchar            │      double      │
+├───────────────────────────────┼──────────────────┤
+│ Fritsch-Glover                │           819.96 │
+│ Goyette, Kessler and Goodwin  │            109.3 │
+│ Luettgen-Ritchie              │          1011.45 │
+│ Marvin, Johnson and McDermott │           1443.0 │
+│ Runolfsdottir-VonRueden       │           378.17 │
+│        ·                      │              ·   │
+│        ·                      │              ·   │
+│        ·                      │              ·   │
+│ Schulist-Spencer              │            124.2 │
+│ Collins, Goldner and Reichel  │           765.24 │
+│ Orn-Pfannerstill              │            998.3 │
+│ Hoppe PLC                     │           275.76 │
+│ Wilkinson, Spinka and Block   │           763.84 │
+└───────────────────────────────┴──────────────────┘
+  718 rows (10 shown)                    2 columns</code></pre>
+<p>Yes, this tells me the largest purchase amount for each customer. But what if I also want to know:</p>
+<ul>
+<li>The date of the purchase</li>
+<li>The SKU purchased</li>
+<li>Any other columns from the transaction</li>
+</ul>
+<p>The aggregate query no longer gives me the complete row that produced the maximum value. A lateral join allows me to retrieve the entire transaction.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb7-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb7-2">    c.account_name,</span>
+<span id="cb7-3">    largest_purchase.<span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">date</span>,</span>
+<span id="cb7-4">    largest_purchase.sku,</span>
+<span id="cb7-5">    largest_purchase.ext_price</span>
+<span id="cb7-6"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> (</span>
+<span id="cb7-7">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">DISTINCT</span> account_name</span>
+<span id="cb7-8">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb7-9">) c</span>
+<span id="cb7-10"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">CROSS</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">JOIN</span> LATERAL (</span>
+<span id="cb7-11">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb7-12">    <span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">date</span>,</span>
+<span id="cb7-13">    sku,</span>
+<span id="cb7-14">    ext_price</span>
+<span id="cb7-15">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales s</span>
+<span id="cb7-16">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> s.account_name <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> c.account_name</span>
+<span id="cb7-17">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> ext_price <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">DESC</span></span>
+<span id="cb7-18">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">LIMIT</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span></span>
+<span id="cb7-19">) largest_purchase</span>
+<span id="cb7-20"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> c.account_name;</span></code></pre></div></div>
+<pre class="{raw}"><code>┌───────────────────────────────┬─────────────────────┬──────────┬───────────┐
+│         account_name          │        date         │   sku    │ ext_price │
+│            varchar            │      timestamp      │ varchar  │  double   │
+├───────────────────────────────┼─────────────────────┼──────────┼───────────┤
+│ Abbott PLC                    │ 2014-03-18 16:11:54 │ IC-59308 │    755.44 │
+│ Abbott, Rogahn and Bednar     │ 2014-02-23 12:50:34 │ ZC-07383 │     615.6 │
+│ Abshire LLC                   │ 2013-12-25 01:45:45 │ RU-25060 │    720.18 │
+│ Altenwerth, Stokes and Paucek │ 2014-06-25 07:38:43 │ RU-25060 │    843.31 │
+│ Ankunding-McCullough          │ 2014-04-14 12:10:06 │ FT-50146 │     132.3 │
+│      ·                        │          ·          │    ·     │       ·   │
+│      ·                        │          ·          │    ·     │       ·   │
+│      ·                        │          ·          │    ·     │       ·   │
+│ Zboncak LLC                   │ 2013-12-26 11:09:43 │ FT-50146 │     97.92 │
+│ Ziemann, Reynolds and McClure │ 2013-12-19 20:21:33 │ IC-59308 │    665.35 │
+│ Zieme-Corkery                 │ 2014-04-24 18:46:04 │ IC-59308 │     482.9 │
+│ Zieme-Romaguera               │ 2013-11-20 13:59:21 │ QS-76400 │    260.13 │
+│ Zulauf-Will                   │ 2014-06-07 21:09:16 │ IC-59308 │    1246.8 │
+└───────────────────────────────┴─────────────────────┴──────────┴───────────┘
+  718 rows (10 shown)       use .last to show entire result        4 columns</code></pre>
+<p>The outer query produces one row per customer. For each customer, the lateral subquery finds the transaction with the highest sales amount. Conceptually DuckDB is doing something similar to:</p>
+<pre class="{raw}"><code>FOR EACH CUSTOMER
+    find the largest purchase</code></pre>
+<p>This is the essence of a lateral join.</p>
+</section>
+<section id="three-largest-purchases-per-customer" class="level2">
+<h2 data-anchor-id="three-largest-purchases-per-customer">Three largest purchases per customer</h2>
+<p>Another business question I can answer is: What were each customer’s three largest purchases?</p>
+<p>This is a natural extension of the previous example.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb10-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb10-2">    c.account_name,</span>
+<span id="cb10-3">    p.<span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">date</span>,</span>
+<span id="cb10-4">    p.sku,</span>
+<span id="cb10-5">    p.ext_price</span>
+<span id="cb10-6"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> (</span>
+<span id="cb10-7">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">DISTINCT</span> account_name</span>
+<span id="cb10-8">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb10-9">) c</span>
+<span id="cb10-10"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">CROSS</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">JOIN</span> LATERAL (</span>
+<span id="cb10-11">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb10-12">    <span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">date</span>,</span>
+<span id="cb10-13">    sku,</span>
+<span id="cb10-14">    ext_price</span>
+<span id="cb10-15">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales s</span>
+<span id="cb10-16">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> s.account_name <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> c.account_name</span>
+<span id="cb10-17">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> ext_price <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">DESC</span></span>
+<span id="cb10-18">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">LIMIT</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span></span>
+<span id="cb10-19">) p</span>
+<span id="cb10-20"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> c.account_name,</span>
+<span id="cb10-21">         p.ext_price <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">DESC</span>;</span></code></pre></div></div>
+<pre class="{raw}"><code>┌───────────────────────────────┬─────────────────────┬──────────┬───────────┐
+│         account_name          │        date         │   sku    │ ext_price │
+│            varchar            │      timestamp      │ varchar  │  double   │
+├───────────────────────────────┼─────────────────────┼──────────┼───────────┤
+│ Abbott PLC                    │ 2014-03-18 16:11:54 │ IC-59308 │    755.44 │
+│ Abbott, Rogahn and Bednar     │ 2014-02-23 12:50:34 │ ZC-07383 │     615.6 │
+│ Abshire LLC                   │ 2013-12-25 01:45:45 │ RU-25060 │    720.18 │
+│ Abshire LLC                   │ 2013-10-27 09:48:10 │ GS-95639 │     90.34 │
+│ Altenwerth, Stokes and Paucek │ 2014-06-25 07:38:43 │ RU-25060 │    843.31 │
+│               ·               │          ·          │    ·     │       ·   │
+│               ·               │          ·          │    ·     │       ·   │
+│               ·               │          ·          │    ·     │       ·   │
+│ Ziemann, Reynolds and McClure │ 2013-12-19 20:21:33 │ IC-59308 │    665.35 │
+│ Zieme-Corkery                 │ 2014-04-24 18:46:04 │ IC-59308 │     482.9 │
+│ Zieme-Romaguera               │ 2013-11-20 13:59:21 │ QS-76400 │    260.13 │
+│ Zulauf-Will                   │ 2014-06-07 21:09:16 │ IC-59308 │    1246.8 │
+│ Zulauf-Will                   │ 2014-05-05 07:36:02 │ HX-24728 │     163.4 │
+└───────────────────────────────┴─────────────────────┴──────────┴───────────┘
+  991 rows (10 shown)       use .last to show entire result        4 columns</code></pre>
+<p>In the previous example the subquery returned exactly one row because of <code>LIMIT 1</code>. Now the subquery returns multiple rows because of <code>LIMIT 3</code>. This demonstrates one of the key characteristics of lateral joins:</p>
+<blockquote class="blockquote">
+<p>A lateral subquery can return more than one row for each row of the outer query.</p>
+</blockquote>
+</section>
+<section id="top-products-within-each-category" class="level2">
+<h2 data-anchor-id="top-products-within-each-category">Top products within each category</h2>
+<p>A business question I can answer is: Which products generated the most revenue within each category?</p>
+<p>Before ranking products, I first need to calculate revenue for every SKU.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb12-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WITH</span> sku_sales <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> (</span>
+<span id="cb12-2">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb12-3">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>,</span>
+<span id="cb12-4">    sku,</span>
+<span id="cb12-5">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(ext_price) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> revenue</span>
+<span id="cb12-6">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb12-7">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">GROUP</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>, sku</span>
+<span id="cb12-8">)</span>
+<span id="cb12-9"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb12-10">    c.<span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>,</span>
+<span id="cb12-11">    p.sku,</span>
+<span id="cb12-12">    p.revenue</span>
+<span id="cb12-13"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> (</span>
+<span id="cb12-14">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">DISTINCT</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span></span>
+<span id="cb12-15">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sku_sales</span>
+<span id="cb12-16">) c</span>
+<span id="cb12-17"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">CROSS</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">JOIN</span> LATERAL (</span>
+<span id="cb12-18">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb12-19">    sku,</span>
+<span id="cb12-20">    revenue</span>
+<span id="cb12-21">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sku_sales s</span>
+<span id="cb12-22">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> s.<span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> c.<span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span></span>
+<span id="cb12-23">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> revenue <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">DESC</span></span>
+<span id="cb12-24">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">LIMIT</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span></span>
+<span id="cb12-25">) p</span>
+<span id="cb12-26"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> c.<span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>,</span>
+<span id="cb12-27">         p.revenue <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">DESC</span>;</span></code></pre></div></div>
+<pre class="{raw}"><code>┌──────────┬──────────┬───────────────────┐
+│ category │   sku    │      revenue      │
+│ varchar  │ varchar  │      double       │
+├──────────┼──────────┼───────────────────┤
+│ Hat      │ XX-25746 │ 59384.56999999999 │
+│ Hat      │ HX-24728 │ 39909.43999999999 │
+│ Socks    │ IC-59308 │ 67312.51999999999 │
+│ Socks    │ AE-95093 │ 57146.97000000001 │
+│ Sweater  │ QS-76400 │ 69386.06999999998 │
+│ Sweater  │ RU-25060 │ 62957.69999999998 │
+└──────────┴──────────┴───────────────────┘</code></pre>
+<p>This query answers questions such as:</p>
+<ul>
+<li>Which sweater SKU generated the most revenue?</li>
+<li>Which hat SKU generated the second-highest revenue?</li>
+<li>What are the top-performing products within each category?</li>
+</ul>
+<p>Again, the mental model is:</p>
+<pre class="text"><code>FOR EACH CATEGORY
+    return the top 2 products</code></pre>
+<p>The outer query supplies the category, while the lateral subquery performs a customized search within that category.</p>
+</section>
+<section id="revenue-contribution-of-a-customers-largest-sale" class="level2">
+<h2 data-anchor-id="revenue-contribution-of-a-customers-largest-sale">Revenue contribution of a customer’s largest sale</h2>
+<p>Another business question I can answer is: What percentage of each customer’s revenue came from their single largest transaction?</p>
+<p>This can help identify customers whose revenue depends heavily on one large purchase. First, I use a lateral join to retrieve the largest transaction for every customer. Then I compare that value to the customer’s total revenue.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb15" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb15-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb15-2">    c.account_name,</span>
+<span id="cb15-3">    largest.ext_price <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> largest_sale,</span>
+<span id="cb15-4">    totals.total_revenue,</span>
+<span id="cb15-5">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">ROUND</span>(largest.ext_price <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> totals.total_revenue <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">100</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> pct_of_revenue</span>
+<span id="cb15-6"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> (</span>
+<span id="cb15-7">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">DISTINCT</span> account_name</span>
+<span id="cb15-8">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb15-9">) c</span>
+<span id="cb15-10"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">CROSS</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">JOIN</span> LATERAL (</span>
+<span id="cb15-11">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> ext_price</span>
+<span id="cb15-12">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales s</span>
+<span id="cb15-13">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> s.account_name <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> c.account_name</span>
+<span id="cb15-14">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> ext_price <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">DESC</span></span>
+<span id="cb15-15">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">LIMIT</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span></span>
+<span id="cb15-16">) largest</span>
+<span id="cb15-17"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">JOIN</span> (</span>
+<span id="cb15-18">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb15-19">    account_name,</span>
+<span id="cb15-20">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(ext_price) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> total_revenue</span>
+<span id="cb15-21">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb15-22">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">GROUP</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span></span>
+<span id="cb15-23">) totals</span>
+<span id="cb15-24"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ON</span> c.account_name <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> totals.account_name</span>
+<span id="cb15-25"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> pct_of_revenue <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">DESC</span>;</span></code></pre></div></div>
+<pre class="{raw}"><code>┌────────────────────────────────┬──────────────┬────────────────────┬────────────────┐
+│          account_name          │ largest_sale │   total_revenue    │ pct_of_revenue │
+│            varchar             │    double    │       double       │     double     │
+├────────────────────────────────┼──────────────┼────────────────────┼────────────────┤
+│ Huel Ltd                       │      1199.66 │            1199.66 │          100.0 │
+│ Stark-Swaniawski               │       131.73 │             131.73 │          100.0 │
+│ Nolan-Wolf                     │        373.5 │              373.5 │          100.0 │
+│ Daniel, Russel and Stoltenberg │        979.5 │              979.5 │          100.0 │
+│ Emard, King and Hammes         │       447.68 │             447.68 │          100.0 │
+│    ·                           │          ·   │                ·   │            ·   │
+│    ·                           │          ·   │                ·   │            ·   │
+│    ·                           │          ·   │                ·   │            ·   │
+│ Lang Ltd                       │       511.92 │ 1250.6000000000001 │          40.93 │
+│ Kuvalis-Roberts                │       1344.0 │             3296.0 │          40.78 │
+│ Herman Ltd                     │       848.55 │             2091.3 │          40.58 │
+│ VonRueden, Ritchie and Reilly  │       936.18 │            2541.64 │          36.83 │
+│ D'Amore PLC                    │      1200.32 │ 3529.4100000000003 │          34.01 │
+└────────────────────────────────┴──────────────┴────────────────────┴────────────────┘
+  718 rows (10 shown)            use .last to show entire result            4 columns</code></pre>
+<p>Customers with very high percentages may generate most of their revenue from a single purchase, while customers with lower percentages typically purchase more consistently over time. This example demonstrates that a lateral join can be combined with traditional aggregates to answer more sophisticated business questions.</p>
+</section>
+<section id="what-to-remember" class="level2">
+<h2 data-anchor-id="what-to-remember">What to remember</h2>
+<p>A lateral join allows a subquery to reference values from the current row of an outer query. Unlike a traditional join, the inner query can be customized for every row produced by the outer query. The subquery can return zero, one, or many rows depending on the logic being applied.</p>
+<p>The examples in this article all followed the same pattern: <code>FOR EACH CUSTOMER</code> or <code>FOR EACH CATEGORY</code> or <code>FOR EACH ROW</code>.</p>
+<p>Once you start recognizing business questions that begin this way, <code>LATERAL JOIN</code>s become much easier to identify. These types of joins can help find a customer’s largest transaction, retrieve the top-N rows within a group, or combine row-level lookups with aggregate calculations by providing a flexible way to express logic that would otherwise require much more complicated SQL.</p>
+
+
+</section>
+
+ ]]></description>
+  <category>sql</category>
+  <category>data analysis</category>
+  <guid>https://www.conterval.com/blog/lateral-joins-in-duckdb/</guid>
+  <pubDate>Thu, 10 Dec 2026 06:00:00 GMT</pubDate>
+</item>
 <item>
   <title>Lag and lead in duckdb</title>
   <dc:creator>Joram Mutenge</dc:creator>
@@ -17527,156 +18229,6 @@ font-style: inherit;">'Num_of_Digits'</span>))</span>
   <category>100DaysOfPolars</category>
   <guid>https://www.conterval.com/blog/count-occurrence-of-text-in-polars/</guid>
   <pubDate>Sun, 21 Dec 2025 06:00:00 GMT</pubDate>
-</item>
-<item>
-  <title>Collapse rows into a single row in polars</title>
-  <dc:creator>Joram Mutenge</dc:creator>
-  <link>https://www.conterval.com/blog/from-many-rows-to-one/</link>
-  <description><![CDATA[ 
-
-
-
-
-
-<p>Polars allows you to collapse multiple rows into a single row, combining the values from all the rows into one. Below is a dataframe showing parts of a phone number.</p>
-<div id="06e46fab" class="cell" data-execution_count="1">
-<div class="cell-output cell-output-display" data-execution_count="1">
-<div><style>
-.dataframe > thead > tr,
-.dataframe > tbody > tr {
-  text-align: right;
-  white-space: pre-wrap;
-}
-</style>
-<small>shape: (3, 2)</small>
-<table class="dataframe caption-top table table-sm table-striped small" data-border="1">
-<thead>
-<tr class="header">
-<th data-quarto-table-cell-role="th">Represent</th>
-<th data-quarto-table-cell-role="th">Value</th>
-</tr>
-<tr class="even">
-<td>str</td>
-<td>i64</td>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>"Area code"</td>
-<td>563</td>
-</tr>
-<tr class="even">
-<td>"Exchange code"</td>
-<td>384</td>
-</tr>
-<tr class="odd">
-<td>"Line number"</td>
-<td>9905</td>
-</tr>
-</tbody>
-</table>
-</div>
-</div>
-</div>
-<section id="collapse-rows-into-one" class="level2">
-<h2 data-anchor-id="collapse-rows-into-one">Collapse rows into one</h2>
-<p>We can construct the full phone number from the three rows using the Polars expression <code>str.join</code> like this:</p>
-<div id="819e64f0" class="cell" data-execution_count="2">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1">(df</span>
-<span id="cb1-2"> .select((pl.col(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">'Value'</span>).<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">str</span>.join(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">'-'</span>)).alias(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">'Phone_No'</span>))</span>
-<span id="cb1-3"> )</span></code></pre></div></div>
-<div class="cell-output cell-output-display" data-execution_count="2">
-<div><style>
-.dataframe > thead > tr,
-.dataframe > tbody > tr {
-  text-align: right;
-  white-space: pre-wrap;
-}
-</style>
-<small>shape: (1, 1)</small>
-<table class="dataframe caption-top table table-sm table-striped small" data-border="1">
-<thead>
-<tr class="header">
-<th data-quarto-table-cell-role="th">Phone_No</th>
-</tr>
-<tr class="even">
-<td>str</td>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>"563-384-9905"</td>
-</tr>
-</tbody>
-</table>
-</div>
-</div>
-</div>
-<div class="callout callout-style-default callout-note callout-titled">
-<div class="callout-header d-flex align-content-center">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-Note
-</div>
-</div>
-<div class="callout-body-container callout-body">
-<p>This is different from the <code>implode</code> function, which returns a list of values instead of a string.</p>
-</div>
-</div>
-<div id="10b45dde" class="cell" data-execution_count="3">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1">(df</span>
-<span id="cb2-2"> .select(pl.col(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">'Value'</span>).implode().alias(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">'Phone_No'</span>))</span>
-<span id="cb2-3"> )</span></code></pre></div></div>
-<div class="cell-output cell-output-display" data-execution_count="3">
-<div><style>
-.dataframe > thead > tr,
-.dataframe > tbody > tr {
-  text-align: right;
-  white-space: pre-wrap;
-}
-</style>
-<small>shape: (1, 1)</small>
-<table class="dataframe caption-top table table-sm table-striped small" data-border="1">
-<thead>
-<tr class="header">
-<th data-quarto-table-cell-role="th">Phone_No</th>
-</tr>
-<tr class="even">
-<td>list[i64]</td>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>[563, 384, 9905]</td>
-</tr>
-</tbody>
-</table>
-</div>
-</div>
-</div>
-<p>Check out my <a href="https://www.udemy.com/course/analyzing-data-with-polars-in-python/">Polars course</a> to learn more.</p>
-
-
-</section>
-
- ]]></description>
-  <category>100DaysOfPolars</category>
-  <guid>https://www.conterval.com/blog/from-many-rows-to-one/</guid>
-  <pubDate>Sat, 20 Dec 2025 06:00:00 GMT</pubDate>
 </item>
 </channel>
 </rss>

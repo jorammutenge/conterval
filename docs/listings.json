@@ -8,6 +8,7 @@
   {
     "listing": "/blog/index.html",
     "items": [
+      "/blog/lateral-joins-in-duckdb/index.html",
       "/blog/lag-and-lead-in-duckdb/index.html",
       "/blog/named-windows-duckdb/index.html",
       "/blog/grouping-sets-and-rollup/index.html",
@@ -177,6 +178,7 @@
   {
     "listing": "/index.html",
     "items": [
+      "/blog/lateral-joins-in-duckdb/index.html",
       "/blog/lag-and-lead-in-duckdb/index.html",
       "/blog/named-windows-duckdb/index.html",
       "/blog/grouping-sets-and-rollup/index.html",
