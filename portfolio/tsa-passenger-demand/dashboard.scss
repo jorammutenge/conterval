@@ -41,5 +41,17 @@ body { background: #fafaff; -webkit-font-smoothing: antialiased; }
   display: flex; flex-direction: column; align-items: flex-start; justify-content: center; line-height: 1.15;
 }
 .quarto-dashboard #quarto-dashboard-header .navbar .navbar-author {
-  font-size: 0.78rem; font-weight: 400; color: $slate; margin: 2px 0 0; padding: 0;
+  font-size: 0.78rem; font-weight: 400; color: #ffffff; margin: 2px 0 0; padding: 0;
+}
+
+/* Site navigation bar: white like every other page. Only the dashboard bar below it stays blue. */
+#quarto-header nav.navbar[aria-label="Site"] {
+  background: #fff !important;
+  border-bottom: 1px solid $rule;
+  --bs-navbar-color: #{$navy};
+  --bs-navbar-hover-color: #{$cobalt};
+  --bs-navbar-active-color: #{$cobalt};
+  --bs-navbar-toggler-icon-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='%23191970' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e");
+  .nav-link, .bi, #quarto-search, .aa-DetachedSearchButton, .aa-SubmitIcon { color: $navy !important; opacity: 1; }
+  .nav-link:hover, .nav-link:hover .bi { color: $cobalt !important; }
 }

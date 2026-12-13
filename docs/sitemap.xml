@@ -694,7 +694,7 @@
   </url>
   <url>
     <loc>https://www.conterval.com/portfolio/tsa-passenger-demand/dashboard.html</loc>
-    <lastmod>2026-11-06T01:34:43.538Z</lastmod>
+    <lastmod>2026-12-13T23:47:17.318Z</lastmod>
   </url>
   <url>
     <loc>https://www.conterval.com/blog/lag-and-lead-in-duckdb/index.html</loc>
@@ -703,5 +703,13 @@
   <url>
     <loc>https://www.conterval.com/blog/lateral-joins-in-duckdb/index.html</loc>
     <lastmod>2026-12-10T17:06:22.000Z</lastmod>
+  </url>
+  <url>
+    <loc>https://www.conterval.com/portfolio/titanic-life-insurance/dashboard.html</loc>
+    <lastmod>2026-12-13T23:44:50.664Z</lastmod>
+  </url>
+  <url>
+    <loc>https://www.conterval.com/portfolio/titanic-life-insurance/index.html</loc>
+    <lastmod>2026-12-13T23:20:05.869Z</lastmod>
   </url>
 </urlset>

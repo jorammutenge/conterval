@@ -571,5 +571,11 @@
   },
   "blog/lateral-joins-in-duckdb/index.qmd": {
     "index.html": "ec6b3fc2"
+  },
+  "portfolio/titanic-life-insurance/dashboard.qmd": {
+    "dashboard.html": "7da1a33f"
+  },
+  "portfolio/titanic-life-insurance/index.qmd": {
+    "index.html": "5bae1842"
   }
 }

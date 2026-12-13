@@ -5,7 +5,7 @@ author: "Joram Mutenge"
 format:
   dashboard:
     theme: [brand, dashboard.scss]
-    logo: portfolio/tsa-passenger-demand/tsa_logo.svg
+    logo: tsa_logo.svg
     logo-alt: TSA insignia
     scrolling: true
     nav-buttons:
@@ -19,10 +19,9 @@ resources:
 
 ```{python}
 #| label: setup
-import pandas as pd
 import polars as pl
 import holoviews as hv
-import hvplot.pandas  # noqa: F401
+import hvplot.polars  # noqa: F401  (adds .hvplot to polars frames)
 from datetime import date, timedelta
 from bokeh.models import NumeralTickFormatter
 from IPython.display import HTML
@@ -30,29 +29,8 @@ from IPython.display import HTML
 # Loads BokehJS for the charts. Its empty output card is hidden in dashboard.scss.
 hv.extension("bokeh")
 
-
-def pdf(df: pl.DataFrame) -> pd.DataFrame:
-    """polars -> pandas without pyarrow, keeping dates as datetimes for the axis."""
-    out = pd.DataFrame(df.to_dict(as_series=False))
-    for col, dtype in df.schema.items():
-        if dtype in (pl.Date, pl.Datetime):
-            out[col] = pd.to_datetime(out[col])
-    return out
-
-
-class _Plotter:
-    """frame.hvplot.<kind>(...) on a polars frame: converts it, and makes every chart
-    stretch to fill its dashboard card (sizing has to be set when the plot is created)."""
-
-    def __init__(self, df):
-        self._hv = pdf(df).hvplot
-
-    def __getattr__(self, kind):
-        return lambda **kw: getattr(self._hv, kind)(**({"responsive": True, "min_height": 220} | kw))
-
-
-# Analysis stays in polars; charts get a pandas copy at the last step.
-pl.DataFrame.hvplot = property(_Plotter)
+# Charts are drawn straight from polars frames. Every .hvplot call sets responsive=True
+# when the chart is created, or the chart keeps a fixed width inside its card.
 
 # Brand colors. Cobalt carries the story, gray is context, orange marks a decline.
 COBALT, NAVY, MIST = "#1919e6", "#191970", "#8181fe"
@@ -75,7 +53,7 @@ def style(plot, **kw):
 
 def cell_labels(df, x, y, value, color_col):
     """Numbers printed on heatmap cells, dark text on light cells and white on dark."""
-    return hv.Labels(pdf(df), kdims=[x, y], vdims=[value, color_col]).opts(
+    return hv.Labels(df, kdims=[x, y], vdims=[value, color_col]).opts(
         text_font_size="8pt", text_color=color_col,
     )
 
@@ -162,8 +140,8 @@ dict(icon="calendar-event", color="light", value=str(busy(2025)))
 
 ```{python}
 #| title: Daily passengers screened, with the 28-day average
-daily = tsa.hvplot.line(x="Date", y="Passengers", color=GRAY, line_width=0.6, alpha=0.55, label="Daily")
-trend = tsa.hvplot.line(x="Date", y="MA28", color=COBALT, line_width=2, label="28-day average")
+daily = tsa.hvplot.line(responsive=True, min_height=220, x="Date", y="Passengers", color=GRAY, line_width=0.6, alpha=0.55, label="Daily")
+trend = tsa.hvplot.line(responsive=True, min_height=220, x="Date", y="MA28", color=COBALT, line_width=2, label="28-day average")
 style(
     daily * trend,
     yformatter=MILLIONS, ylabel="Passengers", xlabel="", legend_position="bottom_right",
@@ -247,8 +225,8 @@ dict(icon="check2-circle", color="primary", value=f"{first_full['MonthStart']:%b
 
 ```{python}
 #| title: Each month's demand as a share of the same month in 2019
-line = recovery.hvplot.line(x="MonthStart", y="Recovery", color=COBALT, line_width=2, hover_cols=["Avg"])
-pts = recovery.hvplot.scatter(x="MonthStart", y="Recovery", color=COBALT, size=14, hover_cols=["Avg"])
+line = recovery.hvplot.line(responsive=True, min_height=220, x="MonthStart", y="Recovery", color=COBALT, line_width=2, hover_cols=["Avg"])
+pts = recovery.hvplot.scatter(responsive=True, min_height=220, x="MonthStart", y="Recovery", color=COBALT, size=14, hover_cols=["Avg"])
 style(
     line * pts * hv.HLine(1.0).opts(color=INK, line_dash="dashed", line_width=1),
     yformatter=PCT, ylabel="Share of 2019", xlabel="", min_height=TALL,
@@ -268,7 +246,7 @@ heat = recovery.with_columns(
     Ink=pl.when(pl.col("Recovery") < 0.55).then(pl.lit(INK)).otherwise(pl.lit("#ffffff")),
 )
 style(
-    heat.hvplot.heatmap(
+    heat.hvplot.heatmap(responsive=True, min_height=220, 
         x="MonthName", y="Year", C="Recovery", cmap=RAMP, clim=(0, 1.1),
         colorbar=False, hover_cols=["Pct"],
     ).opts(hover_tooltips=[("Month", "@MonthName @Year"), ("vs 2019", "@Pct%")])
@@ -333,7 +311,7 @@ dict(icon="lightbulb", color="light", value=f"{swing / month_swing * 100:.0f}%")
 ```{python}
 #| title: Average daily passengers by month and weekday, 2023 to date (millions)
 style(
-    hm.hvplot.heatmap(
+    hm.hvplot.heatmap(responsive=True, min_height=220, 
         x="Weekday", y="MonthName", C="Avg", cmap=RAMP, colorbar=False, hover_cols=["AvgM"],
     ).opts(hover_tooltips=[("", "@Weekday in @MonthName"), ("Avg passengers", "@Avg{0,0}")])
     * cell_labels(hm, "Weekday", "MonthName", "AvgM", "Ink"),
@@ -346,7 +324,7 @@ style(
 ```{python}
 #| title: Each weekday vs the average day
 style(
-    wd.hvplot.bar(x="Weekday", y="Index", color=COBALT, hover_cols=["Avg"])
+    wd.hvplot.bar(responsive=True, min_height=220, x="Weekday", y="Index", color=COBALT, hover_cols=["Avg"])
     .opts(hover_tooltips=[("Day", "@Weekday"), ("vs average", "@Index{+0.0%}"),
                           ("Avg passengers", "@Avg{0,0}")])
     * hv.HLine(0).opts(color=INK, line_width=1),
@@ -461,12 +439,12 @@ dict(icon="cloud-snow", color="warning", value=f"{worst['Deviation'] * 100:.0f}%
 tips = [("Date", "@Date{%a %d %b %Y}"), ("Passengers", "@Passengers{0,0}"),
         ("Expected", "@Expected{0,0}"), ("vs expected", "@Deviation{+0%}"), ("Holiday", "@Holiday")]
 cols = ["Expected", "Deviation", "Holiday"]
-daily = anom.hvplot.line(x="Date", y="Passengers", color=GRAY, line_width=0.7, alpha=0.7,
+daily = anom.hvplot.line(responsive=True, min_height=220, x="Date", y="Passengers", color=GRAY, line_width=0.7, alpha=0.7,
                          label="Daily", hover_cols=cols)
-hol = flagged.filter(pl.col("Flag") == "Holiday shift").hvplot.scatter(
+hol = flagged.filter(pl.col("Flag") == "Holiday shift").hvplot.scatter(responsive=True, min_height=220, 
     x="Date", y="Passengers", color=NAVY, size=40, hover_cols=cols, label="Holiday shift (plannable)",
 ).opts(line_color="#ffffff", line_width=1.5)
-dis = unplanned.hvplot.scatter(
+dis = unplanned.hvplot.scatter(responsive=True, min_height=220, 
     x="Date", y="Passengers", color=ORANGE, size=160, marker="triangle",
     hover_cols=cols, label="Unplanned",
 ).opts(line_color="#ffffff", line_width=1.5)
@@ -559,7 +537,7 @@ dict(icon="exclamation-triangle", color="warning", value=str(neg_streak))
 ```{python}
 #| title: Monthly change vs a year earlier (blue up, orange down)
 style(
-    yoy.hvplot.bar(x="Label", y="YoY", color="Color", hover_cols=["Passengers", "LastYear"])
+    yoy.hvplot.bar(responsive=True, min_height=220, x="Label", y="YoY", color="Color", hover_cols=["Passengers", "LastYear"])
     .opts(hover_tooltips=[("Month", "@Label"), ("Change", "@YoY{+0.0%}"),
                           ("Passengers", "@Passengers{0,0}"), ("Year before", "@LastYear{0,0}")])
     * hv.HLine(0).opts(color=INK, line_width=1),
@@ -572,8 +550,8 @@ style(
 
 ```{python}
 #| title: Running total of 2026 passengers vs the same weekdays of 2025
-area = gap.hvplot.area(x="Date", y="Gap", color=ORANGE, alpha=0.25, line_width=0)
-gline = gap.hvplot.line(x="Date", y="Gap", color=ORANGE, line_width=2, hover_cols=["Passengers", "LastYear"])
+area = gap.hvplot.area(responsive=True, min_height=220, x="Date", y="Gap", color=ORANGE, alpha=0.25, line_width=0)
+gline = gap.hvplot.line(responsive=True, min_height=220, x="Date", y="Gap", color=ORANGE, line_width=2, hover_cols=["Passengers", "LastYear"])
 style(
     area * gline * hv.HLine(0).opts(color=INK, line_width=1),
     yformatter=MILLIONS, xlabel="", ylabel="Gap vs 2025",

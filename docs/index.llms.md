@@ -58,6 +58,12 @@ Finish with documented code, tests and a walkthrough, so your team owns the resu
 
 [All projects →](portfolio/index.llms.md)
 
+![](./portfolio/titanic-life-insurance/cover.svg)
+
+##### Who would I insure on the Titanic? Pricing life cover from a passenger list
+
+The Titanic dataset seen as an insurer would see it: a GLM rating table, a decision on every applicant, and what a flat price would have cost.
+
 ![](./portfolio/tsa-passenger-demand/cover.svg)
 
 ##### Is US air travel still growing? A TSA checkpoint demand dashboard

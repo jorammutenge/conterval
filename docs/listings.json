@@ -2,6 +2,7 @@
   {
     "listing": "/portfolio/index.html",
     "items": [
+      "/portfolio/titanic-life-insurance/index.html",
       "/portfolio/tsa-passenger-demand/index.html"
     ]
   },
@@ -343,6 +344,7 @@
       "/blog/read-directly-from-html-with-polars/index.html",
       "/blog/my-submission-to-the-posit-table-contest/index.html",
       "/blog/create-dataframe-from-clipboard-content/index.html",
+      "/portfolio/titanic-life-insurance/index.html",
       "/portfolio/tsa-passenger-demand/index.html"
     ]
   }

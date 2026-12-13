@@ -1,0 +1,755 @@
+---
+title: "Underwriting the Titanic"
+pagetitle: "Conterval - Underwriting the Titanic Dashboard"
+author: "Joram Mutenge"
+format:
+  dashboard:
+    theme: [brand, dashboard.scss]
+    logo: titanic_logo.svg
+    logo-alt: Ocean liner with four funnels
+    scrolling: true
+    nav-buttons:
+      - icon: arrow-left
+        href: index.html
+        aria-label: Back to the case study
+jupyter: python3
+resources:
+  - titanic_logo.svg
+---
+
+```{python}
+#| label: setup
+import math
+import re
+import numpy as np
+import polars as pl
+import statsmodels.api as sm
+import statsmodels.formula.api as smf
+from scipy.stats import chi2
+import holoviews as hv
+import hvplot.polars  # noqa: F401  (adds .hvplot to polars frames)
+from bokeh.models import NumeralTickFormatter
+from great_tables import GT, loc, style
+from IPython.display import HTML
+
+# Loads BokehJS for the charts. Its empty output card is hidden in dashboard.scss.
+hv.extension("bokeh")
+
+
+# Brand colors. Cobalt carries the story, gray is context, orange marks a loss.
+COBALT, NAVY, MIST = "#1919e6", "#191970", "#8181fe"
+GRAY, ORANGE, INK, SLATE = "#a3a3bd", "#d9531e", "#15153f", "#55557a"
+TALL = 440
+PCT = NumeralTickFormatter(format="0%")
+
+# Underwriting tiers run from good (cobalt) to bad (orange). Validated for colour-blind separation.
+TIERS = ["Preferred", "Standard", "Rated", "Decline"]
+TIER_COLORS = dict(zip(TIERS, [COBALT, MIST, "#f2a07a", ORANGE]))
+CUTS = [0.20, 0.50, 0.75]  # death-probability edges between the tiers
+TARGET_LR = 0.80           # premium = expected claims / 0.8, so 20% goes to expenses and margin
+
+
+def style_plot(plot, **kw):
+    """Shared chart chrome: recessive grid, no toolbar, consistent type sizes.
+    hvplot charts must also get responsive=True when created, or they keep a fixed width."""
+    opts = dict(
+        toolbar=None, show_grid=True, responsive=True, min_height=220,
+        fontsize={"labels": "10pt", "ticks": "9pt", "legend": "9pt"},
+        gridstyle={"grid_line_color": "#e6e6f5", "xgrid_line_alpha": 0},
+    )
+    return plot.opts(**(opts | kw))
+
+
+def gt(df: pl.DataFrame) -> GT:
+    """A great_tables table in the dashboard's house style."""
+    return (
+        GT(df)
+        .opt_table_font(font=["Geist", "system-ui", "sans-serif"])
+        .tab_options(
+            table_width="100%", table_font_size="13px", table_font_color=INK,
+            column_labels_font_weight="500", column_labels_font_size="12px",
+            column_labels_border_bottom_color=NAVY, table_border_top_style="hidden",
+            table_border_bottom_style="hidden", data_row_padding="5px",
+            row_group_font_weight="600", row_group_border_top_color="#dfdff3",
+            row_group_border_bottom_color="#dfdff3", source_notes_font_size="11px",
+        )
+        .tab_style(style.text(color=SLATE), loc.column_labels())
+    )
+
+
+# ---- Data: what an underwriter could have known before the ship sailed ---------
+TITLES = {
+    "Mr": "Mr", "Mrs": "Mrs", "Miss": "Miss", "Master": "Master", "Ms": "Mrs", "Mlle": "Miss",
+    "Madame": "Mrs", "Lady": "Mrs", "Countess": "Mrs", "Dr": "Other", "Rev": "Other",
+    "Colonel": "Other", "Col": "Other", "Major": "Other", "Captain": "Other", "Sir": "Other",
+    "Jonkheer": "Other",
+}
+title_token = pl.col("name").str.extract_all(r"\b(" + "|".join(TITLES) + r")\b").list.first()
+
+
+def age_band(age: pl.Expr) -> pl.Expr:
+    return (
+        pl.when(age.is_null()).then(pl.lit("Not given"))
+        .when(age <= 12).then(pl.lit("0-12"))
+        .when(age < 30).then(pl.lit("13-29"))
+        .when(age < 50).then(pl.lit("30-49"))
+        .otherwise(pl.lit("50+"))
+    )
+
+
+raw = pl.read_csv("https://hbiostat.org/data/repo/titanic.txt", null_values=["", "NA"], infer_schema_length=0)
+pax = (
+    raw.with_columns(
+        age=pl.col("age").str.strip_chars().cast(pl.Float64, strict=False),
+        # 'survived' and 'boat' are what happened, not what was on the application.
+        # They become the claims record the prices are checked against.
+        died=1 - pl.col("survived").cast(pl.Int8),
+        Class=pl.col("pclass"),
+        Sex=pl.when(pl.col("sex") == "male").then(pl.lit("man")).otherwise(pl.lit("woman")),
+        surname=pl.col("name").str.split(",").list.first().str.strip_chars(),
+        title=title_token.replace_strict(TITLES, default=None),
+    )
+    .with_columns(
+        title=pl.coalesce("title", pl.when(pl.col("Sex") == "man").then(pl.lit("Mr")).otherwise(pl.lit("Miss"))),
+        Segment=pl.col("Class") + "-class " + pl.col("Sex"),
+        # A travelling party is everyone sharing a surname in the same class.
+        party_size=pl.len().over("surname", "Class"),
+    )
+    .with_columns(
+        Age=age_band(pl.col("age")),
+        Party=pl.when(pl.col("party_size") == 1).then(pl.lit("Alone"))
+        .when(pl.col("party_size") <= 4).then(pl.lit("2-4"))
+        .otherwise(pl.lit("5+")),
+    )
+)
+N = pax.height
+y = pax["died"].to_numpy().astype(float)
+
+
+# ---- A logistic GLM (binomial family, logit link) ----------------------------------
+# Base level for each factor = the largest group, as pricing teams usually do.
+BASE = {"Segment": "3rd-class man", "Age": "13-29", "Party": "Alone", "embarked": "Southampton"}
+FACTORS = ["Segment", "Age", "Party"]
+LEVELS = {
+    "Segment": ["1st-class woman", "2nd-class woman", "3rd-class woman", "1st-class man", "2nd-class man", "3rd-class man"],
+    "Age": ["0-12", "13-29", "30-49", "50+", "Not given"],
+    "Party": ["Alone", "2-4", "5+"],
+}
+
+
+def fit_glm(df: pl.DataFrame, factors):
+    """died ~ factors, each dummy-coded against its base level."""
+    terms = " + ".join(f"C({f}, Treatment({BASE[f]!r}))" for f in factors)
+    return smf.glm(f"died ~ {terms}", data=df.select("died", *factors), family=sm.families.Binomial()).fit()
+
+
+def by_level(series) -> dict:
+    """Re-key a statsmodels parameter series from 'C(Age, ...)[T.50+]' to ('Age', '50+')."""
+    out = {}
+    for name, value in series.items():
+        m = re.fullmatch(r"C\((\w+), .*\)\[T\.(.+)\]", name)
+        out[(m[1], m[2]) if m else ("Base", "")] = value
+    return out
+
+
+def cv_predict(df, factors, folds=5, seed=1912):
+    """Out-of-fold death probabilities: every passenger is priced by a model that never saw them."""
+    fold = np.random.default_rng(seed).permutation(df.height) % folds
+    out = np.zeros(df.height)
+    for k in range(folds):
+        model = fit_glm(df.filter(pl.Series(fold != k)), factors)
+        out[fold == k] = model.predict(df.filter(pl.Series(fold == k))).to_numpy()
+    return out
+
+
+def auc(y, p):
+    r = np.argsort(np.argsort(p)) + 1
+    n1 = y.sum()
+    return (r[y == 1].sum() - n1 * (n1 + 1) / 2) / (n1 * (len(y) - n1))
+
+
+glm = fit_glm(pax, FACTORS)
+coef, se = by_level(glm.params), by_level(glm.bse)
+p_fit = glm.fittedvalues.to_numpy()
+p_cv = cv_predict(pax, FACTORS)
+gini = 2 * auc(y, p_cv) - 1
+
+
+def tier(p: pl.Expr) -> pl.Expr:
+    return (
+        pl.when(p < CUTS[0]).then(pl.lit("Preferred"))
+        .when(p < CUTS[1]).then(pl.lit("Standard"))
+        .when(p < CUTS[2]).then(pl.lit("Rated"))
+        .otherwise(pl.lit("Decline"))
+    )
+
+
+pax = pax.with_columns(p=pl.Series(p_fit), p_cv=pl.Series(p_cv)).with_columns(Tier=tier(pl.col("p")))
+base_p = 1 / (1 + math.exp(-coef[("Base", "")]))
+death_rate = pax["died"].mean()
+tier_share = pax.group_by("Tier").agg(n=pl.len()).with_columns(share=pl.col("n") / N)
+share_of = lambda t: tier_share.filter(pl.col("Tier") == t)["share"].sum()
+accepted = 1 - share_of("Decline")
+
+# Hand the model to the Underwriting Desk, which prices applicants in the browser.
+cells = (
+    pax.group_by("Segment", "Age", "Party").agg(n=pl.len(), died=pl.sum("died"))
+)
+ojs_define(
+    glm=dict(
+        intercept=float(coef[("Base", "")]),
+        coef={f"{f}|{lv}": float(b) for (f, lv), b in coef.items() if f != "Base"},
+        cuts=CUTS, target=TARGET_LR, book=float(pax["p"].mean()),
+        colors=TIER_COLORS,
+    ),
+    cells=cells.to_dict(as_series=False),
+)
+```
+
+# Overview
+
+```{python}
+#| label: overview-data
+seg_tiers = (
+    pax.group_by("Segment", "Tier").agg(n=pl.len())
+    .with_columns(share=pl.col("n") / pl.col("n").sum().over("Segment"))
+    .with_columns(Pct=pl.col("share") * 100)
+)
+tier_in = lambda s, t: seg_tiers.filter((pl.col("Segment") == s) & (pl.col("Tier") == t))["share"].sum()
+seg_p = pax.group_by("Segment").agg(p=pl.mean("p"))
+best = seg_p.sort("p").row(0, named=True)
+worst = seg_p.sort("p").row(-1, named=True)
+acc_by = lambda s: seg_tiers.filter((pl.col("Segment") == s) & (pl.col("Tier") != "Decline"))["share"].sum()
+```
+
+## Row {height=150px}
+
+```{python}
+#| content: valuebox
+#| title: "Passengers priced from the passenger list"
+dict(icon="people", color="primary", value=f"{N:,}")
+```
+
+```{python}
+#| content: valuebox
+#| title: "Book death rate, the claim rate to beat"
+dict(icon="clipboard2-pulse", color="warning", value=f"{death_rate:.0%}")
+```
+
+```{python}
+#| content: valuebox
+#| title: "Applicants I would insure (not declined)"
+dict(icon="shield-check", color="light", value=f"{accepted:.0%}")
+```
+
+```{python}
+#| content: valuebox
+#| title: "Model ranking power on unseen passengers (Gini)"
+dict(icon="bullseye", color="light", value=f"{gini:.2f}")
+```
+
+## Row {height=560px}
+
+### Column {width=62%}
+
+```{python}
+#| title: Underwriting decision by class and sex (share of each group)
+order = LEVELS["Segment"][::-1]
+bars = seg_tiers.hvplot.barh(
+    x="Segment", y="Pct", by="Tier", stacked=True, hover_cols=["n"], responsive=True,
+    cmap=TIER_COLORS, line_color="white", line_width=2,
+).redim.values(Segment=order, Tier=TIERS)
+style_plot(
+    bars, min_height=TALL, xlabel="", ylabel="Share of passengers in the group (%)",
+    legend_position="top", ylim=(0, 100),
+    hover_tooltips=[("Group", "@Segment"), ("Decision", "@Tier"), ("Share", "@Pct{0}%"), ("Passengers", "@n")],
+)
+```
+
+### Column {width=38%}
+
+```{python}
+#| title: Which passengers would I give life insurance?
+HTML(f"""
+<div class="takeaways">
+<p class="q">Who gets a policy?</p>
+<p><strong>Women in 1st and 2nd class, at the best rates.</strong> {acc_by('1st-class woman'):.0%} of
+1st-class women and {acc_by('2nd-class woman'):.0%} of 2nd-class women qualify. The model gives a
+{best['Segment']} an average {best['p']:.0%} chance of a claim, against {worst['p']:.0%} for a
+{worst['Segment']}.</p>
+<p class="q">Who pays more?</p>
+<p><strong>3rd-class women and 1st-class men are accepted with a loading.</strong>
+{tier_in('3rd-class woman', 'Rated'):.0%} and {tier_in('1st-class man', 'Rated'):.0%} of them land in
+the <em>Rated</em> tier.</p>
+<p class="q">Who gets declined?</p>
+<p><strong>Almost every man in 2nd and 3rd class.</strong> {1 - acc_by('2nd-class man'):.0%} and
+{1 - acc_by('3rd-class man'):.0%} of them are declined. Overall, {accepted:.0%} of the passenger list
+clears underwriting.</p>
+<p class="q">How the tiers work</p>
+<p>Each passenger gets a death probability from a logistic GLM fitted on what was known before the
+voyage. Below {CUTS[0]:.0%} is <em>Preferred</em>, up to {CUTS[1]:.0%} is <em>Standard</em>, up to
+{CUTS[2]:.0%} is <em>Rated</em> (accepted with a loading), and anything higher is declined.</p>
+<p class="small-note">Prices here are conditional on the voyage ending as it did. They rank risk
+<em>given</em> the disaster, so read them as relative prices, not real-world premiums.</p>
+</div>
+""")
+```
+
+# Rating Model
+
+```{python}
+#| label: model-data
+counts = {f: pax.group_by(f).agg(n=pl.len(), rate=pl.mean("died")) for f in FACTORS}
+rel_rows = []
+for f in FACTORS:
+    for lv in LEVELS[f]:
+        b, s = coef.get((f, lv), 0.0), se.get((f, lv))
+        c = counts[f].filter(pl.col(f) == lv).row(0, named=True)
+        rel_rows.append(dict(
+            Factor={"Segment": "Class and sex", "Age": "Age band", "Party": "Travelling party"}[f],
+            Level=lv + (" (base)" if lv == BASE[f] else ""),
+            Passengers=c["n"], Observed=c["rate"], Relativity=math.exp(b),
+            Low=math.exp(b - 1.96 * s) if s else None, High=math.exp(b + 1.96 * s) if s else None,
+        ))
+rel = pl.DataFrame(rel_rows).with_columns(
+    # Colour on the log scale so 0.5 and 2.0 sit equally far from 1, clipped to keep the extremes readable.
+    Shade=pl.col("Relativity").log().clip(-2.5, 2.5)
+)
+
+# Does each factor earn its place? Drop it (or add it) and test the change in deviance.
+tests = []
+for f in FACTORS + ["embarked"]:
+    trial = [g for g in FACTORS if g != f] if f in FACTORS else FACTORS + [f]
+    alt = fit_glm(pax.with_columns(embarked=pl.col("embarked").fill_null("Not given")), trial)
+    lr, k = abs(alt.deviance - glm.deviance), int(abs(alt.df_model - glm.df_model))
+    tests.append(dict(
+        Factor={"Segment": "Class and sex", "Age": "Age band", "Party": "Travelling party", "embarked": "Port of embarkation"}[f],
+        Df=k, Chi2=lr, P=chi2.sf(lr, k), Decision="Kept" if f in FACTORS else "Rejected",
+    ))
+tests = pl.DataFrame(tests)
+emb_p = tests.filter(pl.col("Factor") == "Port of embarkation")["P"][0]
+
+deciles = (
+    pax.with_columns(Decile=(pl.col("p_cv").rank("ordinal") * 10 / N).ceil().cast(pl.Int8))
+    .group_by("Decile").agg(Predicted=pl.mean("p_cv"), Actual=pl.mean("died"), n=pl.len())
+    .sort("Decile")
+)
+```
+
+## Row {height=150px}
+
+```{python}
+#| content: valuebox
+#| title: "Base risk: 3rd-class man, 13-29, travelling alone"
+dict(icon="person", color="warning", value=f"{base_p:.0%}")
+```
+
+```{python}
+#| content: valuebox
+#| title: "Odds relativity for a 1st-class woman vs the base"
+dict(icon="arrow-down-circle", color="primary", value=f"×{math.exp(coef[('Segment', '1st-class woman')]):.3f}")
+```
+
+```{python}
+#| content: valuebox
+#| title: "Area under the ROC curve, 5-fold cross-validation"
+dict(icon="graph-up", color="light", value=f"{auc(y, p_cv):.2f}")
+```
+
+## Row {height=700px}
+
+### Column {width=55%}
+
+```{python}
+#| title: Rating factors as odds relativities (base level = 1.00)
+def blend(a, b, t):
+    """Mix two hex colours, t=0 gives a and t=1 gives b."""
+    ca, cb = (tuple(int(h[i:i + 2], 16) for i in (1, 3, 5)) for h in (a, b))
+    return "#" + "".join(f"{round(x + (y - x) * t):02x}" for x, y in zip(ca, cb))
+
+
+def shade_relativities(table):
+    """Cobalt below 1, orange above, white at 1, on a log scale clipped at e^±2.5."""
+    for i, v in enumerate(rel["Shade"]):
+        t = abs(v) / 2.5
+        fill = blend("#ffffff", COBALT if v < 0 else ORANGE, t)
+        table = table.tab_style(
+            [style.fill(color=fill), style.text(color="#ffffff" if t > 0.55 else INK)],
+            loc.body(columns="Relativity", rows=[i]),
+        )
+    return table
+
+
+(
+    gt(rel)
+    .tab_stub(rowname_col="Level", groupname_col="Factor")
+    .cols_merge(columns=["Low", "High"], pattern="<<{0} to {1}>>")
+    .cols_label(Observed="Observed death rate", Relativity="Relativity", Low="95% interval")
+    .fmt_integer(columns="Passengers")
+    .fmt_percent(columns="Observed", decimals=0)
+    .fmt_number(columns=["Relativity", "Low", "High"], decimals=2)
+    .cols_hide("Shade")
+    .pipe(shade_relativities)
+    .cols_align(align="right", columns=["Passengers", "Observed", "Relativity", "Low"])
+    .tab_source_note(
+        "A relativity multiplies the base odds of a claim. Below 1 is cheaper than the base, above 1 "
+        "is dearer. Each one holds the other factors fixed."
+    )
+)
+```
+
+### Column {width=45%}
+
+```{python}
+#| title: Predicted vs actual death rate by risk decile (out-of-fold)
+diag = hv.Curve([(0, 0), (1, 1)]).opts(color=GRAY, line_dash="dashed", line_width=1)
+pts = deciles.hvplot.scatter(responsive=True,
+    x="Predicted", y="Actual", color=COBALT, size=90, line_color="white", line_width=2,
+    hover_cols=["Decile", "n"],
+)
+style_plot(
+    diag * pts, xformatter=PCT, yformatter=PCT, xlim=(0, 1), ylim=(0, 1),
+    xlabel="Predicted death rate", ylabel="Actual death rate", min_height=230,
+    hover_tooltips=[("Decile", "@Decile"), ("Predicted", "@Predicted{0%}"), ("Actual", "@Actual{0%}"), ("Passengers", "@n")],
+)
+```
+
+```{python}
+#| title: Does each factor earn its place? (likelihood-ratio tests)
+(
+    gt(tests)
+    .cols_label(Df="df", Chi2="χ²", P="p-value")
+    .fmt_number(columns="Chi2", decimals=1)
+    .fmt_scientific(columns="P", decimals=1)
+    .tab_style(style.text(color=ORANGE, weight="600"), loc.body(columns="Decision", rows=pl.col("Decision") == "Rejected"))
+    .tab_source_note(
+        "Not used as inputs: lifeboat, body number and survival. Those are claims data, not "
+        "application data."
+    )
+)
+```
+
+# Missing Ages
+
+```{python}
+#| label: missing-data
+miss_class = (
+    pax.group_by("Class").agg(Missing=(pl.col("Age") == "Not given").mean(), n=pl.len()).sort("Class")
+)
+miss3 = miss_class.filter(pl.col("Class") == "3rd")["Missing"][0]
+miss1 = miss_class.filter(pl.col("Class") == "1st")["Missing"][0]
+raw_known = pax.filter(pl.col("Age") != "Not given")["died"].mean()
+raw_unknown = pax.filter(pl.col("Age") == "Not given")["died"].mean()
+raw_odds_ratio = (raw_unknown / (1 - raw_unknown)) / (raw_known / (1 - raw_known))
+adj_rel = math.exp(coef[("Age", "Not given")])
+adj_low, adj_high = (math.exp(coef[("Age", "Not given")] + z * se[("Age", "Not given")]) for z in (-1.96, 1.96))
+
+# Three ways to handle an application with no age, each scored on out-of-fold predictions.
+title_age = pax.group_by("title").agg(med=pl.median("age"))
+imputed = (
+    pax.join(title_age, on="title", how="left")
+    .with_columns(Age=age_band(pl.coalesce("age", "med")))
+)
+known = pax.filter(pl.col("Age") != "Not given")
+unknown_mask = (pax["Age"] == "Not given").to_numpy()
+
+
+def score(label, p, written):
+    d = pax.with_columns(p=pl.Series(p), written=pl.Series(written), unknown=pl.Series(unknown_mask))
+    w = d.filter("written")
+    u = w.filter("unknown")
+    lr = lambda frame: frame["died"].sum() / (frame["p"].sum() / TARGET_LR) if frame.height else None
+    return dict(
+        Option=label, Written=w.height,
+        Third=w.filter(pl.col("Class") == "3rd").height / pax.filter(pl.col("Class") == "3rd").height,
+        UnknownLR=lr(u), BookLR=lr(w),
+    )
+
+
+# Option A: decline. Price only the applications with an age, from a model fitted on those alone.
+p_a = np.ones(N)
+p_a[~unknown_mask] = cv_predict(known, FACTORS)
+# Option B: keep "Not given" as its own rating level (the model on the Rating Model page).
+# Option C: fill the age from the median for the passenger's title, then price as if it were known.
+p_c = cv_predict(imputed, FACTORS)
+
+options = pl.DataFrame([
+    score("Decline any application without an age", p_a, ~unknown_mask),
+    score("Rate 'not given' as its own age band", p_cv, np.ones(N, bool)),
+    score("Fill the age from the passenger's title", p_c, np.ones(N, bool)),
+])
+lr_c = options["UnknownLR"][2]
+```
+
+## Row {height=150px}
+
+```{python}
+#| content: valuebox
+#| title: "3rd-class passengers with no age recorded"
+dict(icon="question-circle", color="warning", value=f"{miss3:.0%}")
+```
+
+```{python}
+#| content: valuebox
+#| title: "Death rate when no age was recorded"
+dict(icon="exclamation-triangle", color="light", value=f"{raw_unknown:.0%}")
+```
+
+```{python}
+#| content: valuebox
+#| title: "Extra risk from a missing age once class and sex are priced"
+dict(icon="sliders", color="primary", value=f"×{adj_rel:.2f}")
+```
+
+## Row {height=640px}
+
+### Column {width=40%}
+
+```{python}
+#| title: Share of passengers with no recorded age, by class
+style_plot(
+    miss_class.hvplot.bar(x="Class", y="Missing", color=COBALT, line_color="white", hover_cols=["n"], responsive=True),
+    yformatter=PCT, ylim=(0, 1), xlabel="", ylabel="No age recorded", min_height=TALL,
+    hover_tooltips=[("Class", "@Class"), ("No age", "@Missing{0%}"), ("Passengers", "@n")],
+)
+```
+
+### Column {width=60%}
+
+```{python}
+#| title: Three ways to handle an application with no age
+(
+    gt(options)
+    .cols_label(
+        Written="Policies written", Third="3rd class covered",
+        UnknownLR="Loss ratio on no-age policies", BookLR="Loss ratio, whole book",
+    )
+    .fmt_integer(columns="Written")
+    .fmt_percent(columns=["Third", "UnknownLR", "BookLR"], decimals=0)
+    .sub_missing(columns="UnknownLR", missing_text="none written")
+    .cols_align(align="right", columns=["Written", "Third", "UnknownLR", "BookLR"])
+    .tab_style(style.text(weight="600", color=COBALT), loc.body(rows=[1]))
+    .tab_source_note(f"Target loss ratio is {TARGET_LR:.0%}. Scored on out-of-fold predictions.")
+)
+```
+
+```{python}
+#| title: What the missing ages tell an underwriter
+HTML(f"""
+<div class="takeaways small">
+<p><strong>A missing age looks like a red flag, but it mostly stands in for class.</strong>
+Passengers with no age died at {raw_unknown:.0%} against {raw_known:.0%}, odds {raw_odds_ratio:.1f}×
+higher. Once class and sex are priced, the extra risk shrinks to ×{adj_rel:.2f}, with a 95% interval
+of {adj_low:.2f} to {adj_high:.2f}.</p>
+<p><strong>Declining incomplete applications would mean walking away from 3rd class.</strong>
+Only {options['Third'][0]:.0%} of 3rd-class passengers could be written. Filling the age in from the
+title comes close, at a {lr_c:.0%} loss ratio on those policies against the {TARGET_LR:.0%} target,
+because a title already says a lot about age. Keeping "not given" as its own rating level is the
+recommended option. It writes the whole book, hits the target, and needs no guessed ages.</p>
+</div>
+""")
+```
+
+# Flat vs Risk Pricing
+
+```{python}
+#| label: pricing-data
+flat_rate = pax["p_cv"].mean() / TARGET_LR
+seg_lr = (
+    pax.group_by("Segment")
+    .agg(n=pl.len(), deaths=pl.sum("died"), exp=pl.sum("p_cv"))
+    .with_columns(Flat=pl.col("deaths") / (pl.col("n") * flat_rate), Risk=pl.col("deaths") / (pl.col("exp") / TARGET_LR))
+    .unpivot(index=["Segment", "n"], on=["Flat", "Risk"], variable_name="Pricing", value_name="Loss ratio")
+    .with_columns(Pricing=pl.col("Pricing").replace({"Flat": "One flat price", "Risk": "Risk-based price"}))
+)
+seg_lr = seg_lr.with_columns(Segment=pl.col("Segment").cast(pl.Enum(LEVELS["Segment"]))).sort("Segment", "Pricing").with_columns(pl.col("Segment").cast(pl.String))
+lr_of = lambda s, k: seg_lr.filter((pl.col("Segment") == s) & (pl.col("Pricing") == k))["Loss ratio"][0]
+
+# Adverse selection: each passenger buys more readily when the price is good value for their own risk.
+p = pax["p_cv"].to_numpy()
+low_risk = p < CUTS[0]
+rate, rounds = flat_rate, []
+for rnd in range(8):
+    buy = 1 / (1 + np.exp(-2 * np.log((p / TARGET_LR) / rate)))
+    claims, premium = (buy * p).sum(), buy.sum() * rate
+    rounds.append(dict(Round=rnd + 1, Price=rate / flat_rate, Buyers=buy.sum(),
+                       LowRisk=(buy * low_risk).sum() / buy.sum(), LR=claims / premium))
+    rate = claims / buy.sum() / TARGET_LR  # reprice next year on this year's buyers
+spiral = pl.DataFrame(rounds)
+r1, rn = spiral.row(0, named=True), spiral.row(-1, named=True)
+
+# Year-one take-up by group at the flat price. At a risk-based price every group is charged its
+# own expected cost, so its value ratio is 1 and take-up is 50% across the board.
+buy1 = 1 / (1 + np.exp(-2 * np.log((p / TARGET_LR) / flat_rate)))
+takeup = (
+    pax.with_columns(buy=pl.Series(buy1))
+    .group_by("Segment").agg(Takeup=pl.mean("buy") * 100, n=pl.len())
+    .with_columns(Segment=pl.col("Segment").cast(pl.Enum(LEVELS["Segment"]))).sort("Segment")
+    .with_columns(pl.col("Segment").cast(pl.String))
+)
+up_of = lambda s: takeup.filter(pl.col("Segment") == s)["Takeup"][0]
+low_share_book = low_risk.mean()
+```
+
+## Row {height=150px}
+
+```{python}
+#| content: valuebox
+#| title: "First-year loss ratio at one flat price (target 80%)"
+dict(icon="graph-up-arrow", color="warning", value=f"{r1['LR']:.0%}")
+```
+
+```{python}
+#| content: valuebox
+#| title: "Loss ratio on 1st-class women at the flat price"
+dict(icon="piggy-bank", color="light", value=f"{lr_of('1st-class woman', 'One flat price'):.0%}")
+```
+
+```{python}
+#| content: valuebox
+#| title: "Rise in the flat price once low risks walk away"
+dict(icon="arrow-up-right", color="primary", value=f"+{rn['Price'] - 1:.0%}")
+```
+
+## Row {height=780px}
+
+### Column {width=55%}
+
+```{python}
+#| title: Loss ratio by group, flat price vs risk-based price (dashed line = 80% target)
+seg_order = LEVELS["Segment"]
+lr_pts = hv.Overlay([
+    hv.Points(seg_lr.filter(pl.col("Pricing") == k), kdims=["Loss ratio", "Segment"], vdims=["Pricing", "n"], label=k)
+    .opts(color=c, size=13, line_color="white", line_width=2)
+    for k, c in [("One flat price", GRAY), ("Risk-based price", COBALT)]
+])
+style_plot(
+    (lr_pts * hv.VLine(TARGET_LR).opts(color=INK, line_dash="dashed", line_width=1)).opts(title=""),
+    xformatter=PCT, xlim=(0, 1.15), xlabel="Loss ratio (claims / premium)", ylabel="",
+    legend_position="bottom_left", responsive=True, min_height=TALL,
+    gridstyle={"grid_line_color": "#e6e6f5", "xgrid_line_alpha": 0, "ygrid_line_alpha": 1},
+    hover_tooltips=[("Group", "@Segment"), ("Pricing", "@Pricing"), ("Loss ratio", "@{Loss ratio}{0%}"), ("Passengers", "@n")],
+).redim.values(Segment=seg_order[::-1])
+```
+
+### Column {width=45%}
+
+```{python}
+#| title: Year-one take-up at one flat price
+style_plot(
+    hv.Points(takeup, kdims=["Takeup", "Segment"], vdims=["n"])
+    .opts(color=COBALT, size=13, line_color="white", line_width=2)
+    * hv.VLine(50).opts(color=INK, line_dash="dashed", line_width=1),
+    xlim=(0, 100), xlabel="Share of the group expected to buy (%)", ylabel="", responsive=True, min_height=280,
+    gridstyle={"grid_line_color": "#e6e6f5", "xgrid_line_alpha": 0, "ygrid_line_alpha": 1},
+    hover_tooltips=[("Group", "@Segment"), ("Take-up", "@Takeup{0}%"), ("Passengers", "@n")],
+).redim.values(Segment=seg_order[::-1])
+```
+
+```{python}
+#| title: Why one price fails
+HTML(f"""
+<div class="takeaways small">
+<p><strong>A flat price makes the safest customers pay for the riskiest.</strong>
+At one price for all, 1st-class women run a {lr_of('1st-class woman', 'One flat price'):.0%} loss
+ratio and 3rd-class men {lr_of('3rd-class man', 'One flat price'):.0%}. Risk-based prices bring
+every group close to the {TARGET_LR:.0%} target.</p>
+<p><strong>Then the subsidisers leave.</strong> When buyers can judge their own risk, only
+{up_of('1st-class woman'):.0f}% of 1st-class women buy, against {up_of('3rd-class man'):.0f}% of
+3rd-class men. Low-risk passengers are {low_share_book:.0%} of the list but {r1['LowRisk']:.0%} of
+buyers, so the first year runs at a {r1['LR']:.0%} loss ratio. Repricing on the buyers who stayed
+lifts the price {rn['Price'] - 1:.0%} and cuts the book from {r1['Buyers']:.0f} to
+{rn['Buyers']:.0f} policies.</p>
+<p class="small-note">The dashed line on the take-up chart is 50%, the take-up for every group at
+a risk-based price. Take-up assumes a passenger buys half the time when the price equals their own
+expected cost, and less often the worse value it is.</p>
+</div>
+""")
+```
+
+# Underwriting Desk
+
+## {.sidebar}
+
+```{ojs}
+//| echo: false
+viewof cls = Inputs.radio(["1st", "2nd", "3rd"], {label: "Cabin class", value: "2nd"})
+viewof sex = Inputs.radio(["woman", "man"], {label: "Sex", value: "woman"})
+viewof age = Inputs.select(["0-12", "13-29", "30-49", "50+", "Not given"], {label: "Age band", value: "30-49"})
+viewof party = Inputs.radio(["Alone", "2-4", "5+"], {label: "Travelling party", value: "2-4"})
+viewof cover = Inputs.select([50000, 100000, 250000, 500000], {label: "Cover", value: 100000, format: d => `$${d.toLocaleString()}`})
+```
+
+```{ojs}
+//| echo: false
+//| output: false
+quote = {
+  const seg = `${cls}-class ${sex}`;
+  const parts = [["Class and sex", "Segment", seg], ["Age band", "Age", age], ["Travelling party", "Party", party]]
+    .map(([label, f, lv]) => ({label, level: lv, rel: Math.exp(glm.coef[`${f}|${lv}`] ?? 0)}));
+  const p = 1 / (1 + Math.exp(-(glm.intercept + d3.sum(parts, d => Math.log(d.rel)))));
+  const tier = p < glm.cuts[0] ? "Preferred" : p < glm.cuts[1] ? "Standard" : p < glm.cuts[2] ? "Rated" : "Decline";
+  const verdict = {
+    Preferred: "Accept at the best rates.",
+    Standard: "Accept at standard rates.",
+    Rated: "Accept with a loading on the premium.",
+    Decline: "Decline. The expected claim is too close to the cover itself."
+  }[tier];
+  const peers = transpose(cells).filter(r => r.Segment === seg && r.Age === age && r.Party === party);
+  const n = d3.sum(peers, r => r.n), died = d3.sum(peers, r => r.died);
+  return {seg, parts, p, tier, verdict, n, died, premium: p * cover / glm.target, index: p / glm.book * 100,
+          pct: d3.format(".0%"), money: d3.format("$,.0f")};
+}
+```
+
+<p class="sidebar-note">Pick an applicant's details. The quote uses the same GLM as the Rating Model page.</p>
+
+## Column
+
+```{ojs}
+//| echo: false
+html`<div class="quote-grid">
+  <div class="quote-card decision" style="border-left: 6px solid ${glm.colors[quote.tier]}">
+    <div class="quote-label">Decision</div>
+    <div class="quote-value">${quote.tier}</div>
+    <div class="quote-sub">${quote.verdict}</div>
+  </div>
+  <div class="quote-card">
+    <div class="quote-label">Chance of a claim</div>
+    <div class="quote-value">${quote.pct(quote.p)}</div>
+    <div class="quote-sub">Book average ${quote.pct(glm.book)}</div>
+  </div>
+  <div class="quote-card">
+    <div class="quote-label">Price index</div>
+    <div class="quote-value">${Math.round(quote.index)}</div>
+    <div class="quote-sub">Book average = 100</div>
+  </div>
+  <div class="quote-card">
+    <div class="quote-label">Risk premium for ${quote.money(cover)}</div>
+    <div class="quote-value">${quote.tier === "Decline" ? "Not offered" : quote.money(quote.premium)}</div>
+    <div class="quote-sub">Expected claims ÷ ${quote.pct(glm.target)} target loss ratio</div>
+  </div>
+</div>
+<div class="quote-grid two">
+  <div class="quote-card">
+    <div class="quote-label">How the price is built</div>
+    <table class="dash-table">
+      <thead><tr><th>Factor</th><th>Applicant</th><th>Odds relativity</th></tr></thead>
+      <tbody>
+        <tr><td>Base: 3rd-class man, 13-29, alone</td><td></td><td>${quote.pct(1 / (1 + Math.exp(-glm.intercept)))} risk</td></tr>
+        ${quote.parts.map(d => html`<tr><td>${d.label}</td><td>${d.level}</td><td>×${d.rel.toFixed(2)}</td></tr>`)}
+        <tr class="total"><td>Combined</td><td>${quote.seg}</td><td>${quote.pct(quote.p)} risk</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="quote-card">
+    <div class="quote-label">Check against the claims record</div>
+    <p class="quote-text">${quote.n === 0
+      ? "No passenger on the list matched this profile exactly, so the price rests on the model alone."
+      : html`<strong>${quote.n}</strong> passenger${quote.n === 1 ? "" : "s"} on the list matched this profile, and
+         <strong>${quote.died}</strong> died (${quote.pct(quote.died / quote.n)}). The model priced the profile at ${quote.pct(quote.p)}.
+         ${quote.n < 10 ? " The group is small, so the price leans on the whole book rather than this cell alone." : ""}`}</p>
+    <p class="quote-text muted">Prices are conditional on the voyage ending as it did. They rank risk, they are not real-world premiums.</p>
+  </div>
+</div>`
+```

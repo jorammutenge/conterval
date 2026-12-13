@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 750" role="img" aria-label="Ocean liner with four funnels"><rect width="1200" height="750" fill="#f5f5ff"/>
+<svg x="290" y="65" width="620" height="620" viewBox="0 8 256 256">
+  <defs>
+    <!-- Portholes and windows are cut out of the hull, so the icon works on any background. -->
+    <mask id="cutouts" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256">
+      <rect width="256" height="256" fill="#fff"/>
+      <rect x="20" y="146" width="220" height="3" fill="#000" transform="rotate(-1.2 128 147)"/>
+      <g fill="#000">
+        <circle cx="54" cy="160" r="3.6"/><circle cx="70" cy="160" r="3.6"/><circle cx="86" cy="159.5" r="3.6"/>
+        <circle cx="102" cy="159.5" r="3.6"/><circle cx="118" cy="159" r="3.6"/><circle cx="134" cy="159" r="3.6"/>
+        <circle cx="150" cy="158.5" r="3.6"/><circle cx="166" cy="158.5" r="3.6"/><circle cx="182" cy="158" r="3.6"/>
+        <circle cx="198" cy="158" r="3.6"/><circle cx="214" cy="157.5" r="3.6"/>
+        <rect x="66" y="130" width="9" height="6" rx="1.5"/><rect x="81" y="130" width="9" height="6" rx="1.5"/>
+        <rect x="96" y="130" width="9" height="6" rx="1.5"/><rect x="111" y="130" width="9" height="6" rx="1.5"/>
+        <rect x="126" y="130" width="9" height="6" rx="1.5"/><rect x="141" y="130" width="9" height="6" rx="1.5"/>
+        <rect x="156" y="130" width="9" height="6" rx="1.5"/><rect x="171" y="130" width="9" height="6" rx="1.5"/>
+        <rect x="186" y="130" width="9" height="6" rx="1.5"/><rect x="201" y="130" width="9" height="6" rx="1.5"/>
+        <rect x="80" y="117" width="8" height="5" rx="1.5"/><rect x="94" y="117" width="8" height="5" rx="1.5"/>
+        <rect x="108" y="117" width="8" height="5" rx="1.5"/><rect x="122" y="117" width="8" height="5" rx="1.5"/>
+        <rect x="136" y="117" width="8" height="5" rx="1.5"/><rect x="150" y="117" width="8" height="5" rx="1.5"/>
+        <rect x="164" y="117" width="8" height="5" rx="1.5"/><rect x="178" y="117" width="8" height="5" rx="1.5"/>
+      </g>
+    </mask>
+  </defs>
+  <!-- Masts and rigging -->
+  <g stroke="#191970" stroke-linecap="round" fill="none">
+    <path d="M40 141 L46 72" stroke-width="3"/>
+    <path d="M224 138 L230 74" stroke-width="3"/>
+    <path d="M46 72 L230 74" stroke-width="1.2"/>
+  </g>
+  <!-- Four funnels, raked back, with dark tops -->
+  <g>
+    <path d="M78 112 L94 112 L100 70 L84 70 Z" fill="#1919e6"/>
+    <path d="M84 70 L100 70 L101.4 60 L85.4 60 Z" fill="#191970"/>
+    <path d="M110 112 L126 112 L132 70 L116 70 Z" fill="#1919e6"/>
+    <path d="M116 70 L132 70 L133.4 60 L117.4 60 Z" fill="#191970"/>
+    <path d="M142 112 L158 112 L164 70 L148 70 Z" fill="#1919e6"/>
+    <path d="M148 70 L164 70 L165.4 60 L149.4 60 Z" fill="#191970"/>
+    <path d="M174 112 L190 112 L196 70 L180 70 Z" fill="#1919e6"/>
+    <path d="M180 70 L196 70 L197.4 60 L181.4 60 Z" fill="#191970"/>
+  </g>
+  <!-- Hull and two superstructure decks, one solid shape with cutouts -->
+  <g fill="#191970" mask="url(#cutouts)">
+    <path d="M72 112 L196 112 Q199 112 199 115 L199 126 L70 126 L70 114 Q70 112 72 112 Z"/>
+    <path d="M58 125 L216 124 Q219 124 219 127 L219 141 L56 142 L56 128 Q56 125 58 125 Z"/>
+    <path d="M12 138 L242 134 L234 176 Q232.5 181 227 181 L46 183 Q38 183 34 177 Z"/>
+  </g>
+  <!-- Waves -->
+  <path d="M8 196 Q24 186 40 194 T72 194 T104 194 T136 194 T168 194 T200 194 T232 194 T252 192"
+        fill="none" stroke="#1919e6" stroke-width="5" stroke-linecap="round"/>
+  <path d="M40 210 Q56 202 72 208 T104 208 T136 208 T168 208 T200 208 T224 206"
+        fill="none" stroke="#8181fe" stroke-width="4" stroke-linecap="round"/>
+</svg>
+</svg>
