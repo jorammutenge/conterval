@@ -577,5 +577,11 @@
   },
   "portfolio/titanic-life-insurance/index.qmd": {
     "index.html": "5bae1842"
+  },
+  "portfolio/bank-risk-treasury/dashboard.qmd": {
+    "dashboard.html": "4d8c918a"
+  },
+  "portfolio/bank-risk-treasury/index.qmd": {
+    "index.html": "9c3f439b"
   }
 }

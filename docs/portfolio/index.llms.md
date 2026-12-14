@@ -2,6 +2,12 @@
 
 Data projects, from the problem to what was delivered.
 
+![](../portfolio/bank-risk-treasury/cover.svg)
+
+##### Where should a company keep its cash? Bank risk for treasurers, 2008 to 2023
+
+Twenty years of FDIC call reports and every bank failure since 2005, turned into a bank-risk policy a corporate treasurer can run each quarter.
+
 ![](../portfolio/titanic-life-insurance/cover.svg)
 
 ##### Who would I insure on the Titanic? Pricing life cover from a passenger list

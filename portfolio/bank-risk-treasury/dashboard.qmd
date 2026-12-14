@@ -1,0 +1,797 @@
+---
+title: "Bank Risk for Treasurers"
+pagetitle: "Conterval - Bank Risk for Treasurers Dashboard"
+author: "Joram Mutenge"
+format:
+  dashboard:
+    theme: [brand, dashboard.scss]
+    logo: bank_logo.svg
+    logo-alt: Bank building
+    scrolling: true
+    nav-buttons:
+      - icon: arrow-left
+        href: index.html
+        aria-label: Back to the case study
+jupyter: python3
+resources:
+  - bank_logo.svg
+---
+
+```{python}
+#| label: setup
+import datetime as dt
+import math
+import time
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+
+import numpy as np
+import polars as pl
+import statsmodels.api as sm
+import statsmodels.formula.api as smf
+import holoviews as hv
+import hvplot.polars  # noqa: F401  (adds .hvplot to polars frames)
+from bokeh.models import NumeralTickFormatter
+from great_tables import GT, loc, style
+from IPython.display import HTML
+
+# Loads BokehJS for the charts. Its empty output card is hidden in dashboard.scss.
+hv.extension("bokeh")
+
+# Brand colors. Cobalt carries the story, orange marks risk, mist is the third series.
+COBALT, NAVY, MIST = "#1919e6", "#191970", "#8181fe"
+GRAY, ORANGE, PEACH, INK, SLATE = "#a3a3bd", "#d9531e", "#f2a07a", "#15153f", "#55557a"
+TALL = 440
+PCT = NumeralTickFormatter(format="0%")
+WAVE_COLORS = {"2008-12": COBALT, "2023": ORANGE, "2024-26": MIST}
+
+# The treasurer's policy. Each bank lands in one tier from its latest public report.
+TIERS = ["Standard", "Capped", "Insured only"]
+TIER_COLORS = dict(zip(TIERS, [COBALT, PEACH, ORANGE]))
+CREDIT_CAP, CREDIT_INSURED = 0.90, 0.98  # credit-score percentile among all banks that quarter
+UNINS_FLAG, HTM_FLAG = 50, 25            # % of deposits uninsured; unrecorded securities loss as % of equity
+LAG, HORIZON = 60, 365                   # days until a call report is public; failure window after that
+
+
+def style_plot(plot, **kw):
+    """Shared chart chrome: recessive grid, no toolbar, consistent type sizes.
+    hvplot charts must also get responsive=True when created, or they keep a fixed width."""
+    opts = dict(
+        toolbar=None, show_grid=True, responsive=True, min_height=220,
+        fontsize={"labels": "10pt", "ticks": "9pt", "legend": "9pt"},
+        gridstyle={"grid_line_color": "#e6e6f5", "xgrid_line_alpha": 0},
+    )
+    return plot.opts(**(opts | kw))
+
+
+def gt(df: pl.DataFrame) -> GT:
+    """A great_tables table in the dashboard's house style."""
+    return (
+        GT(df)
+        .opt_table_font(font=["Geist", "system-ui", "sans-serif"])
+        .tab_options(
+            table_width="100%", table_font_size="13px", table_font_color=INK,
+            column_labels_font_weight="500", column_labels_font_size="12px",
+            column_labels_border_bottom_color=NAVY, table_border_top_style="hidden",
+            table_border_bottom_style="hidden", data_row_padding="5px",
+            row_group_font_weight="600", source_notes_font_size="11px",
+        )
+        .tab_style(style.text(color=SLATE), loc.column_labels())
+    )
+
+
+# ---- Data: the FDIC's public API --------------------------------------------------
+# The API doesn't support the range requests pl.read_csv(url) relies on, so fetch the
+# bytes and hand them to polars. Amounts are in thousands of dollars.
+API = "https://api.fdic.gov/banks"
+FIELDS = ("CERT,REPDTE,ASSET,DEP,DEPUNINS,BRO,SC,SCHA,SCHF,LNRECONS,LNRENRES,LNREMULT,"
+          "EQ,RBC1AAJ,ROA,NCLNLSR")
+
+
+def fetch(url: str, tries: int = 4) -> bytes:
+    for i in range(tries):
+        try:
+            return urllib.request.urlopen(url, timeout=120).read()
+        except OSError:
+            if i == tries - 1:
+                raise
+            time.sleep(2 * (i + 1))
+
+
+def quarter(q: str) -> pl.DataFrame | None:
+    """Every bank's call report for one quarter end, e.g. '20221231'."""
+    raw = fetch(f"{API}/financials?filters=REPDTE:{q}&fields={FIELDS}&limit=10000&format=csv")
+    return pl.read_csv(raw, infer_schema_length=None) if raw.strip() else None
+
+
+quarters = [f"{y}{md}" for y in range(2005, dt.date.today().year + 1) for md in ("0331", "0630", "0930", "1231")]
+with ThreadPoolExecutor(4) as pool:
+    reports = [r for r in pool.map(quarter, quarters) if r is not None and r.height]
+
+banks = (
+    pl.concat(reports, how="diagonal_relaxed")
+    .with_columns(rep=pl.col("REPDTE").cast(pl.String).str.to_date("%Y%m%d"))
+    .filter(pl.col("ASSET") > 0, pl.col("DEP") > 0)
+    .with_columns(
+        cap=pl.col("RBC1AAJ"),                                          # tier 1 leverage ratio, %
+        npl=pl.col("NCLNLSR"),                                          # loans 90+ days late or not accruing, %
+        roa=pl.col("ROA"),                                              # return on assets, %
+        cre=(pl.col("LNRECONS") + pl.col("LNRENRES") + pl.col("LNREMULT")) / pl.col("ASSET") * 100,
+        brok=pl.col("BRO") / pl.col("DEP") * 100,                       # brokered deposits
+        unins=pl.col("DEPUNINS") / pl.col("DEP") * 100,                 # deposits above the insurance limit
+        htm=(pl.col("SCHA") - pl.col("SCHF")).clip(lower_bound=0) / pl.col("EQ") * 100,
+        secs=pl.col("SC") / pl.col("ASSET") * 100,
+        size=pl.col("ASSET").log10(),
+    )
+)
+RATIOS = ["cap", "npl", "roa", "cre", "brok", "unins", "htm", "secs"]
+LABELS = {
+    "cap": "Tier 1 capital", "npl": "Bad loans", "roa": "Return on assets", "cre": "Commercial property loans",
+    "brok": "Brokered deposits", "unins": "Uninsured deposits", "htm": "Unrecorded securities losses",
+    "secs": "Securities holdings",
+}
+# Each ratio as a percentile among all banks reporting that quarter (1.0 = highest).
+banks = banks.with_columns([(pl.col(r).rank() / pl.col(r).count()).over("rep").alias(f"{r}_pct") for r in RATIOS])
+LATEST = banks["rep"].max()
+
+fail = (
+    pl.read_csv(fetch(f"{API}/failures?limit=10000&format=csv"), infer_schema_length=None)
+    .filter(pl.col("RESTYPE") == "FAILURE")
+    .with_columns(fd=pl.col("FAILDATE").str.to_date("%m/%d/%Y"))
+    .with_columns(
+        wave=pl.when(pl.col("fd").dt.year().is_between(2008, 2012)).then(pl.lit("2008-12"))
+        .when(pl.col("fd").dt.year() == 2023).then(pl.lit("2023"))
+        .when(pl.col("fd").dt.year() >= 2024).then(pl.lit("2024-26"))
+    )
+)
+waves = fail.filter(pl.col("wave").is_not_null()).select("CERT", "NAME", "fd", "wave", "QBFASSET", "COST")
+
+# Only reports that were public before the failure can be used to judge it.
+history = (
+    banks.join(waves, on="CERT", how="left")
+    .with_columns(public=pl.col("rep") + pl.duration(days=LAG))
+    .filter(pl.col("fd").is_null() | (pl.col("public") < pl.col("fd")))
+    .with_columns(
+        y=(pl.col("fd").is_not_null() & (pl.col("fd") <= pl.col("public") + pl.duration(days=HORIZON))).cast(pl.Int8)
+    )
+)
+
+
+# ---- The credit early-warning model --------------------------------------------------
+# Logistic GLM on 2007-09 call reports: does the bank fail within a year of the report going public?
+CREDIT = ["cap", "npl", "roa", "cre", "brok", "size"]
+train_q = pl.col("rep").is_between(dt.date(2007, 3, 31), dt.date(2009, 12, 31))
+LIMITS = {  # trim each input to its 1st-99th percentile in training, so outliers can't dominate
+    c: history.filter(train_q).select(pl.col(c).quantile(0.01), pl.col(c).quantile(0.99).alias("hi")).row(0)
+    for c in CREDIT
+}
+history = history.with_columns([pl.col(c).clip(*LIMITS[c]).alias(f"{c}_m") for c in CREDIT]).drop_nulls([f"{c}_m" for c in CREDIT])
+model = smf.glm(
+    "y ~ " + " + ".join(f"{c}_m" for c in CREDIT),
+    data=history.filter(train_q).select("y", *[f"{c}_m" for c in CREDIT]),
+    family=sm.families.Binomial(),
+).fit()
+history = (
+    history.with_columns(score=pl.Series(model.predict(history.select([f"{c}_m" for c in CREDIT])).to_numpy()))
+    .with_columns(score_pct=(pl.col("score").rank() / pl.len()).over("rep"))
+    .with_columns(
+        flags=(pl.col("unins") >= UNINS_FLAG).cast(pl.Int8) + (pl.col("htm") >= HTM_FLAG).cast(pl.Int8),
+    )
+    .with_columns(
+        Tier=pl.when((pl.col("score_pct") >= CREDIT_INSURED) | (pl.col("flags") == 2)).then(pl.lit("Insured only"))
+        .when((pl.col("score_pct") >= CREDIT_CAP) | (pl.col("flags") == 1)).then(pl.lit("Capped"))
+        .otherwise(pl.lit("Standard"))
+    )
+)
+
+# Each failed bank as it looked in its last public report.
+last_report = history.filter(pl.col("wave").is_not_null()).sort("rep").group_by("CERT").last()
+n_wave = lambda w: waves.filter(pl.col("wave") == w).height
+caught = lambda w, cond: last_report.filter(pl.col("wave") == w).select(cond.mean()).item()
+latest = history.filter(pl.col("rep") == LATEST)
+
+# Hand the model and anonymous peer percentiles to the Bank Check page, which scores in the browser.
+qs = np.linspace(0, 1, 201)
+ojs_define(
+    model=dict(
+        intercept=float(model.params["Intercept"]),
+        coef={c: float(model.params[f"{c}_m"]) for c in CREDIT},
+        limits={c: [float(v) for v in LIMITS[c]] for c in CREDIT},
+        scores=[float(v) for v in np.quantile(latest["score"].to_numpy(), qs)],
+        cuts=[CREDIT_CAP, CREDIT_INSURED], unins=UNINS_FLAG, htm=HTM_FLAG,
+        colors=TIER_COLORS, quarter=LATEST.strftime("%B %Y"), n=latest.height,
+    ),
+    peers={r: [float(v) for v in np.nanquantile(latest[r].drop_nans().drop_nulls().to_numpy(), qs)] for r in RATIOS if r != "secs"},
+    labels=LABELS,
+)
+```
+
+# Overview
+
+```{python}
+#| label: overview-data
+per_year = (
+    waves.group_by(Year=pl.col("fd").dt.year(), Wave="wave").agg(Failures=pl.len(), Assets=pl.sum("QBFASSET") / 1e6)
+    .sort("Year")
+)
+all_years = pl.DataFrame({"Year": range(2005, LATEST.year + 1)}, schema={"Year": pl.Int32})
+per_year = all_years.join(per_year, on="Year", how="left").with_columns(
+    pl.col("Failures").fill_null(0), pl.col("Wave").fill_null("Other years"), pl.col("Year").cast(pl.String)
+)
+assets_2023 = waves.filter(pl.col("wave") == "2023")["QBFASSET"].sum() / 1e6
+insured_or_capped = lambda w: caught(w, pl.col("Tier") != "Standard")
+credit_pct_of = lambda name: last_report.filter(pl.col("NAME") == name)["score_pct"][0]
+svb_pct, frb_pct = credit_pct_of("SILICON VALLEY BANK"), credit_pct_of("FIRST REPUBLIC BANK")
+```
+
+## Row {height=150px}
+
+```{python}
+#| content: valuebox
+#| title: "Bank failures in 2008-12"
+dict(icon="bank", color="primary", value=f"{n_wave('2008-12'):,}")
+```
+
+```{python}
+#| content: valuebox
+#| title: "Assets of the five banks that failed in 2023"
+dict(icon="lightning", color="warning", value=f"${assets_2023:,.0f}bn")
+```
+
+```{python}
+#| content: valuebox
+#| title: "2023 failures the policy had capped or restricted beforehand"
+dict(icon="shield-check", color="light", value=f"{caught('2023', pl.col('Tier') != 'Standard'):.0%}")
+```
+
+```{python}
+#| content: valuebox
+#| title: "Banks the policy leaves on standard terms today"
+dict(icon="check2-circle", color="light", value=f"{(latest['Tier'] == 'Standard').mean():.0%}")
+```
+
+## Row {height=640px}
+
+### Column {width=60%}
+
+```{python}
+#| title: Bank failures per year (2008-12 and 2023 are the two waves compared here)
+bars = per_year.hvplot.bar(
+    x="Year", y="Failures", by="Wave", stacked=True, responsive=True, hover_cols=["Assets"],
+    cmap=WAVE_COLORS | {"Other years": GRAY}, line_color="white", line_width=1,
+)
+style_plot(
+    bars, min_height=TALL, xlabel="", ylabel="Bank failures", legend_position="top_right", xrotation=90,
+    hover_tooltips=[("Year", "@Year"), ("Failures", "@Failures"), ("Assets of failed banks", "@Assets{0,0.0} bn")],
+)
+```
+
+### Column {width=40%}
+
+```{python}
+#| title: Where should a company keep cash above the $250k insurance limit?
+HTML(f"""
+<div class="takeaways">
+<p class="q">The problem</p>
+<p>A company's operating cash usually sits far above the $250,000 the FDIC insures. If the bank fails,
+the excess is at risk. In March 2023, SVB's customers had <strong>86% of their deposits</strong>
+uninsured.</p>
+<p class="q">What the data says</p>
+<p><strong>Banks fail in two different ways.</strong> In 2008-12 failed banks ran short of capital
+as their loans went bad, and a credit model trained on that wave flags almost all of them a year
+ahead. In 2023 the loans were fine. The banks had uninsured, fast-moving deposits and large
+unrecorded losses on bonds. The credit model ranked SVB and First Republic as unremarkable, at the
+{svb_pct:.0%} and {frb_pct:.0%} percentiles.</p>
+<p class="q">The policy</p>
+<p>Check every bank on both counts each quarter. <em>Standard</em>: normal limits.
+<em>Capped</em>: limit the uninsured balance and review quarterly. <em>Insured only</em>: keep
+balances under $250k or use an insured sweep. Applied to each bank's last public report, it would
+have capped or restricted {insured_or_capped('2023'):.0%} of the 2023 failures and
+{insured_or_capped('2024-26'):.0%} of those since 2024, none of which the model was trained on.</p>
+</div>
+""")
+```
+
+# Two Crises
+
+```{python}
+#| label: crises-data
+event = (
+    history.filter(pl.col("wave").is_in(["2008-12", "2023"]))
+    .sort("CERT", "rep")
+    .with_columns(Quarter=pl.int_range(pl.len()).over("CERT") - pl.len().over("CERT"))  # -1 = last public report
+    .filter(pl.col("Quarter") >= -8)
+)
+fingerprint = (
+    event.filter(pl.col("Quarter") == -1)
+    .group_by("wave").agg([pl.col(f"{r}_pct").median().alias(LABELS[r]) for r in RATIOS])
+    .unpivot(index="wave", variable_name="Measure", value_name="Percentile")
+    .rename({"wave": "Wave"})
+)
+paths = (
+    event.group_by("wave", "Quarter")
+    .agg(Capital=pl.col("cap_pct").median(), Uninsured=pl.col("unins_pct").median(), n=pl.len())
+    .rename({"wave": "Wave"}).sort("Wave", "Quarter")
+)
+fp = lambda w, m: fingerprint.filter((pl.col("Wave") == w) & (pl.col("Measure") == LABELS[m]))["Percentile"][0]
+named_2023 = (
+    last_report.filter(pl.col("wave") == "2023").sort("fd")
+    .select(
+        Bank=pl.col("NAME").str.to_titlecase(), Failed=pl.col("fd").dt.strftime("%d %b %Y"),
+        Report=pl.col("rep").dt.strftime("%b %Y"), Assets=pl.col("ASSET") / 1e6,
+        Capital=pl.col("cap"), BadLoans=pl.col("npl"), Uninsured=pl.col("unins"), Htm=pl.col("htm"),
+    )
+)
+```
+
+## Row {height=150px}
+
+```{python}
+#| content: valuebox
+#| title: "2008-12 failures: capital percentile in the last report"
+dict(icon="arrow-down-circle", color="primary", value=f"{fp('2008-12', 'cap'):.0%}")
+```
+
+```{python}
+#| content: valuebox
+#| title: "2023 failures: uninsured-deposit percentile in the last report"
+dict(icon="arrow-up-circle", color="warning", value=f"{fp('2023', 'unins'):.0%}")
+```
+
+```{python}
+#| content: valuebox
+#| title: "2023 failures: bad-loan percentile in the last report"
+dict(icon="dash-circle", color="light", value=f"{fp('2023', 'npl'):.0%}")
+```
+
+## Row {height=640px}
+
+### Column {width=50%}
+
+```{python}
+#| title: Each wave's fingerprint (median percentile among all banks in the last public report)
+fp_plot = hv.Overlay([
+    hv.Points(fingerprint.filter(pl.col("Wave") == w), kdims=["Percentile", "Measure"], vdims=["Wave"], label=w)
+    .opts(color=WAVE_COLORS[w], size=13, line_color="white", line_width=2)
+    for w in ["2008-12", "2023"]
+])
+style_plot(
+    fp_plot * hv.VLine(0.5).opts(color=INK, line_dash="dashed", line_width=1),
+    xformatter=PCT, xlim=(0, 1), xlabel="Percentile among all banks (dashed line = typical bank)", ylabel="",
+    legend_position="bottom_right", min_height=TALL,
+    gridstyle={"grid_line_color": "#e6e6f5", "xgrid_line_alpha": 0, "ygrid_line_alpha": 1},
+    hover_tooltips=[("Wave", "@Wave"), ("Measure", "@Measure"), ("Median percentile", "@Percentile{0%}")],
+).redim.values(Measure=[LABELS[r] for r in RATIOS][::-1])
+```
+
+### Column {width=50%}
+
+```{python}
+#| title: Tier 1 capital in the 8 quarters before failure (median percentile)
+style_plot(
+    paths.hvplot.line(x="Quarter", y="Capital", by="Wave", color=[WAVE_COLORS["2008-12"], WAVE_COLORS["2023"]],
+                      line_width=2, responsive=True, hover_cols=["n"]),
+    yformatter=PCT, ylim=(0, 1), xlabel="Quarters before failure (-1 = last public report)", ylabel="Percentile",
+    legend_position="top_right",
+    hover_tooltips=[("Wave", "@Wave"), ("Quarter", "@Quarter"), ("Capital percentile", "@Capital{0%}")],
+)
+```
+
+```{python}
+#| title: Uninsured deposits in the 8 quarters before failure (median percentile)
+style_plot(
+    paths.hvplot.line(x="Quarter", y="Uninsured", by="Wave", color=[WAVE_COLORS["2008-12"], WAVE_COLORS["2023"]],
+                      line_width=2, responsive=True, hover_cols=["n"]),
+    yformatter=PCT, ylim=(0, 1), xlabel="Quarters before failure (-1 = last public report)", ylabel="Percentile",
+    legend_position="bottom_left",
+    hover_tooltips=[("Wave", "@Wave"), ("Quarter", "@Quarter"), ("Uninsured percentile", "@Uninsured{0%}")],
+)
+```
+
+## Row {height=300px}
+
+```{python}
+#| title: The 2023 failures in their last public report
+(
+    gt(named_2023)
+    .cols_label(
+        Report="Last report", Assets="Assets ($bn)", Capital="Tier 1 capital", BadLoans="Bad loans",
+        Uninsured="Uninsured deposits", Htm="Unrecorded securities losses",
+    )
+    .fmt_number(columns="Assets", decimals=1)
+    .fmt_number(columns=["Capital", "BadLoans", "Uninsured", "Htm"], decimals=1, pattern="{x}%")
+    .cols_align(align="right", columns=["Assets", "Capital", "BadLoans", "Uninsured", "Htm"])
+    .tab_source_note(
+        "Tier 1 capital and bad loans are % of assets and of loans. Uninsured deposits are % of deposits. "
+        "Unrecorded securities losses are held-to-maturity securities below cost, as % of equity."
+    )
+)
+```
+
+# Credit Model
+
+```{python}
+#| label: model-data
+coefs = pl.DataFrame({
+    "Measure": [LABELS.get(c, "Size (log10 of assets)") for c in CREDIT],
+    "Coef": [model.params[f"{c}_m"] for c in CREDIT],
+    "Low": [model.conf_int().loc[f"{c}_m", 0] for c in CREDIT],
+    "High": [model.conf_int().loc[f"{c}_m", 1] for c in CREDIT],
+}).with_columns(Odds=pl.col("Coef").exp(), OddsLow=pl.col("Low").exp(), OddsHigh=pl.col("High").exp())
+
+test = history.filter(pl.col("rep").is_between(dt.date(2010, 12, 31), dt.date(2011, 12, 31)))
+
+
+def capture_curve(df: pl.DataFrame) -> pl.DataFrame:
+    """Share of the failures caught when the riskiest x% of bank-quarters are flagged."""
+    d = df.sort("score", descending=True).with_columns(
+        Flagged=(pl.int_range(1, pl.len() + 1) / pl.len()), Caught=pl.col("y").cum_sum() / pl.col("y").sum()
+    )
+    return d.select("Flagged", "Caught").gather_every(max(1, d.height // 400))
+
+
+curve = capture_curve(test)
+top10 = test.sort("score", descending=True).head(int(test.height * 0.10))["y"].sum() / test["y"].sum()
+later = (
+    last_report.filter(pl.col("wave").is_in(["2023", "2024-26"])).sort("fd")
+    .select(
+        Bank=pl.col("NAME").str.to_titlecase(), Wave="wave", Failed=pl.col("fd").dt.strftime("%b %Y"),
+        Credit=pl.col("score_pct"), Uninsured=pl.col("unins"), Htm=pl.col("htm"), Tier="Tier",
+    )
+)
+svb = later.filter(pl.col("Bank") == "Silicon Valley Bank")["Credit"][0]
+caught_later = (later.filter(pl.col("Wave") == "2024-26")["Credit"] >= CREDIT_CAP).sum()
+```
+
+## Row {height=150px}
+
+```{python}
+#| content: valuebox
+#| title: "2011-12 failures inside the riskiest 10% a year ahead (out-of-time test)"
+dict(icon="bullseye", color="primary", value=f"{top10:.0%}")
+```
+
+```{python}
+#| content: valuebox
+#| title: "SVB's credit-score percentile, Dec 2022 report"
+dict(icon="eye-slash", color="warning", value=f"{svb:.0%}")
+```
+
+```{python}
+#| content: valuebox
+#| title: "Failures since 2024 the credit model put in its riskiest 10%"
+dict(icon="check2-square", color="light", value=f"{caught_later} of {later.filter(pl.col('Wave') == '2024-26').height}")
+```
+
+## Row {height=440px}
+
+### Column {width=50%}
+
+```{python}
+#| title: Out-of-time test, 2011-12 failures (dashed line = random guessing)
+style_plot(
+    curve.hvplot.line(x="Flagged", y="Caught", color=COBALT, line_width=2, responsive=True)
+    * hv.Curve([(0, 0), (1, 1)]).opts(color=GRAY, line_dash="dashed", line_width=1),
+    xformatter=PCT, yformatter=PCT, xlim=(0, 1), ylim=(0, 1.02),
+    xlabel="Share of bank-quarters flagged, riskiest first", ylabel="Share of failures caught",
+    hover_tooltips=[("Flagged", "@Flagged{0.0%}"), ("Caught", "@Caught{0%}")],
+)
+```
+
+### Column {width=50%}
+
+```{python}
+#| title: What the credit model weighs (odds multiplier per unit, fitted on 2007-09 reports)
+(
+    gt(coefs.select("Measure", "Odds", "OddsLow", "OddsHigh"))
+    .cols_merge(columns=["OddsLow", "OddsHigh"], pattern="{0} to {1}")
+    .cols_label(Odds="Odds × per unit", OddsLow="95% interval")
+    .fmt_number(columns=["Odds", "OddsLow", "OddsHigh"], decimals=2)
+    .cols_align(align="right", columns=["Odds", "OddsLow"])
+    .tab_source_note("Units are percentage points, except size. Below 1 lowers the risk of failure, above 1 raises it.")
+)
+```
+
+## Row {height=640px}
+
+```{python}
+#| title: Failures since 2023 in their last public report
+(
+    gt(later)
+    .cols_label(Credit="Credit percentile", Uninsured="Uninsured deposits", Htm="Unrecorded losses", Tier="Policy tier")
+    .fmt_percent(columns="Credit", decimals=0)
+    .fmt_number(columns=["Uninsured", "Htm"], decimals=0, pattern="{x}%")
+    .cols_align(align="right", columns=["Credit", "Uninsured", "Htm"])
+    .tab_style(style.text(color=ORANGE, weight="600"), loc.body(columns="Tier", rows=pl.col("Tier") == "Insured only"))
+    .tab_style(style.text(weight="600"), loc.body(columns="Credit", rows=pl.col("Credit") >= CREDIT_CAP))
+    .tab_source_note("Credit percentile is the bank's rank among all banks that quarter (100% = riskiest). Bold = top 10%.")
+)
+```
+
+# Run Risk
+
+```{python}
+#| label: run-data
+dec22 = history.filter(pl.col("rep") == dt.date(2022, 12, 31))
+flagged = (
+    history.filter(pl.col("rep") >= dt.date(2019, 3, 31))
+    .group_by("rep").agg(
+        Both=((pl.col("flags") == 2).sum()),
+        Uninsured=((pl.col("unins") >= UNINS_FLAG).sum()),
+        Losses=((pl.col("htm") >= HTM_FLAG).sum()),
+    )
+    .sort("rep").rename({"rep": "Quarter"})
+)
+fails_2023 = dec22.filter(pl.col("wave") == "2023").with_columns(Bank=pl.col("NAME").str.to_titlecase())
+both_dec22 = (dec22["flags"] == 2).sum()
+both_now = (latest["flags"] == 2).sum()
+```
+
+## Row {height=150px}
+
+```{python}
+#| content: valuebox
+#| title: "Banks failing both run tests, Dec 2022 (out of ~4,700)"
+dict(icon="exclamation-triangle", color="warning", value=f"{both_dec22}")
+```
+
+```{python}
+#| content: valuebox
+#| title: "Banks failing both run tests in the latest report"
+dict(icon="exclamation-circle", color="light", value=f"{both_now}")
+```
+
+```{python}
+#| content: valuebox
+#| title: "Typical bank's uninsured share of deposits, Dec 2022"
+dict(icon="safe", color="light", value=f"{dec22['unins'].median():.0f}%")
+```
+
+## Row {height=760px}
+
+### Column {width=58%}
+
+```{python}
+#| title: Every bank in Dec 2022 (gray, unnamed) and the banks that failed in 2023 (orange)
+everyone = dec22.select(pl.col("unins").clip(0, 100), pl.col("htm").clip(0, 120)).hvplot.scatter(
+    x="unins", y="htm", color=GRAY, alpha=0.35, size=8, responsive=True, hover=False,
+)
+failed = fails_2023.with_columns(pl.col("htm").clip(0, 120)).hvplot.scatter(
+    x="unins", y="htm", color=ORANGE, size=110, line_color="white", line_width=2, responsive=True, hover_cols=["Bank"],
+)
+big_three = fails_2023.filter(pl.col("ASSET") > 50e6).with_columns(pl.col("htm").clip(0, 120))
+labels = hv.Labels(big_three, kdims=["unins", "htm"], vdims=["Bank"]).opts(
+    text_font_size="9pt", text_color=INK, text_align="right", xoffset=-2.5, yoffset=4,
+)
+style_plot(
+    everyone * failed * labels
+    * hv.VLine(UNINS_FLAG).opts(color=INK, line_dash="dashed", line_width=1)
+    * hv.HLine(HTM_FLAG).opts(color=INK, line_dash="dashed", line_width=1),
+    xlim=(0, 100), ylim=(-3, 120), min_height=TALL,
+    xlabel="Uninsured deposits (% of deposits)", ylabel="Unrecorded securities losses (% of equity)",
+    hover_tooltips=[("Bank", "@Bank"), ("Uninsured", "@unins{0}%"), ("Unrecorded losses", "@htm{0}% of equity")],
+)
+```
+
+### Column {width=42%}
+
+```{python}
+#| title: Banks failing both run tests, each quarter since 2019
+style_plot(
+    flagged.hvplot.line(x="Quarter", y="Both", color=ORANGE, line_width=2, responsive=True,
+                        hover_cols=["Uninsured", "Losses"]),
+    xlabel="", ylabel="Banks", ylim=(0, None), min_height=200,
+    hover_tooltips=[("Quarter", "@Quarter{%b %Y}"), ("Both tests", "@Both"), ("Uninsured test", "@Uninsured"),
+                    ("Losses test", "@Losses")],
+    hover_formatters={"@Quarter": "datetime"},
+)
+```
+
+```{python}
+#| title: Reading the run tests
+HTML(f"""
+<div class="takeaways small">
+<p><strong>Two tests, both from the public call report.</strong> Is more than {UNINS_FLAG}% of
+the bank's deposits above the insurance limit? Are its held-to-maturity bonds worth more than
+{HTM_FLAG}% of its equity less than it paid? Uninsured money can leave in a day, and those losses
+become real the moment the bank has to sell.</p>
+<p><strong>SVB failed both by a wide margin</strong>: 86% uninsured, and unrecorded losses of 98%
+of equity. First Republic failed both. Signature failed only the uninsured test, which still puts it
+in the <em>Capped</em> tier.</p>
+<p><strong>Banks failing both</strong> jumped when rates rose in 2022 and have fallen since.
+Live banks stay unnamed: the point is the screen, not a list.</p>
+</div>
+""")
+```
+
+# Treasury Policy
+
+```{python}
+#| label: policy-data
+backtest = (
+    last_report.group_by("wave", "Tier").agg(n=pl.len())
+    .with_columns(Share=pl.col("n") / pl.col("n").sum().over("wave") * 100)
+    .rename({"wave": "Wave"})
+)
+tier_share = (
+    history.filter(pl.col("rep") >= dt.date(2007, 3, 31))
+    .group_by("rep", "Tier").agg(n=pl.len())
+    .with_columns(Share=pl.col("n") / pl.col("n").sum().over("rep") * 100)
+    .rename({"rep": "Quarter"}).sort("Quarter")
+)
+latest_tiers = latest.group_by("Tier").agg(n=pl.len()).with_columns(share=pl.col("n") / pl.col("n").sum())
+tier_now = lambda t: latest_tiers.filter(pl.col("Tier") == t)["share"].sum()
+policy = pl.DataFrame({
+    "Tier": TIERS,
+    "Trigger": [
+        f"Credit score below the riskiest {1 - CREDIT_CAP:.0%} and no run test failed",
+        f"Credit score in the riskiest {1 - CREDIT_CAP:.0%}, or one run test failed",
+        f"Credit score in the riskiest {1 - CREDIT_INSURED:.0%}, or both run tests failed",
+    ],
+    "Action": [
+        "Normal counterparty limits",
+        "Cap the uninsured balance; review every quarter",
+        "Keep balances under $250k, or move cash to an insured sweep or Treasury bills",
+    ],
+})
+```
+
+## Row {height=150px}
+
+```{python}
+#| content: valuebox
+#| title: "2008-12 failures capped or restricted (the training years)"
+dict(icon="shield-check", color="primary", value=f"{caught('2008-12', pl.col('Tier') != 'Standard'):.0%}")
+```
+
+```{python}
+#| content: valuebox
+#| title: "Failures since 2024 the policy had capped or restricted"
+dict(icon="shield-check", color="light", value=f"{caught('2024-26', pl.col('Tier') != 'Standard'):.0%}")
+```
+
+```{python}
+#| content: valuebox
+#| title: "Banks in 'Insured only' today: the cost of being careful"
+dict(icon="funnel", color="warning", value=f"{tier_now('Insured only'):.1%}")
+```
+
+## Row {height=240px}
+
+```{python}
+#| title: The policy
+(
+    gt(policy)
+    .tab_style(style.text(weight="600", color=ORANGE), loc.body(columns="Tier", rows=[2]))
+    .tab_style(style.text(weight="600", color=COBALT), loc.body(columns="Tier", rows=[0]))
+    .tab_source_note("The credit score is the model on the Credit Model page. The run tests are on the Run Risk page.")
+)
+```
+
+## Row {height=480px}
+
+### Column {width=45%}
+
+```{python}
+#| title: Policy tier at each failed bank's last public report
+bt = backtest.with_columns(pl.col("Tier").cast(pl.Enum(TIERS))).sort("Tier")
+style_plot(
+    bt.hvplot.barh(x="Wave", y="Share", by="Tier", stacked=True, responsive=True, hover_cols=["n"],
+                   cmap=TIER_COLORS, line_color="white", line_width=2).redim.values(Wave=["2024-26", "2023", "2008-12"], Tier=TIERS),
+    ylim=(0, 100), xlabel="", ylabel="Share of failed banks (%)", legend_position="top",
+    hover_tooltips=[("Wave", "@Wave"), ("Tier", "@Tier"), ("Share", "@Share{0}%"), ("Banks", "@n")],
+)
+```
+
+### Column {width=55%}
+
+```{python}
+#| title: Share of all banks in each tier, every quarter
+area = tier_share.with_columns(pl.col("Tier").cast(pl.Enum(TIERS))).sort("Quarter", "Tier")
+style_plot(
+    area.hvplot.area(x="Quarter", y="Share", by="Tier", stacked=True, color=[TIER_COLORS[t] for t in TIERS],
+                     line_width=0, alpha=0.9, responsive=True),
+    ylim=(0, 100), xlabel="", ylabel="Share of banks (%)", legend_position="right",
+)
+```
+
+# Bank Check
+
+## {.sidebar}
+
+```{ojs}
+//| echo: false
+viewof assets = Inputs.number([1, 5000000], {label: "Total assets ($m)", value: 800, step: 1})
+viewof cap = Inputs.range([0, 30], {label: "Tier 1 capital (% of assets)", value: 11, step: 0.1})
+viewof npl = Inputs.range([0, 15], {label: "Bad loans (% of loans)", value: 0.6, step: 0.1})
+viewof roa = Inputs.range([-5, 5], {label: "Return on assets (%)", value: 1.0, step: 0.05})
+viewof cre = Inputs.range([0, 80], {label: "Commercial property loans (% of assets)", value: 25, step: 1})
+viewof brok = Inputs.range([0, 60], {label: "Brokered deposits (% of deposits)", value: 3, step: 1})
+viewof unins = Inputs.range([0, 100], {label: "Uninsured deposits (% of deposits)", value: 35, step: 1})
+viewof htm = Inputs.range([0, 150], {label: "Unrecorded securities losses (% of equity)", value: 8, step: 1})
+```
+
+```{ojs}
+//| echo: false
+//| output: false
+check = {
+  const clip = (c, v) => Math.min(Math.max(v, model.limits[c][0]), model.limits[c][1]);
+  const x = {cap, npl, roa, cre, brok, size: Math.log10(assets * 1000)};
+  const eta = model.intercept + Object.keys(model.coef).reduce((s, c) => s + model.coef[c] * clip(c, x[c]), 0);
+  const score = 1 / (1 + Math.exp(-eta));
+  const pctOf = (arr, v) => {                       // position of v in a sorted quantile array, 0..1
+    let i = d3.bisectLeft(arr, v);
+    if (i <= 0) return 0;
+    if (i >= arr.length) return 1;
+    const t = (v - arr[i - 1]) / ((arr[i] - arr[i - 1]) || 1);
+    return (i - 1 + t) / (arr.length - 1);
+  };
+  const creditPct = pctOf(model.scores, score);
+  const flags = (unins >= model.unins) + (htm >= model.htm);
+  const tier = creditPct >= model.cuts[1] || flags === 2 ? "Insured only"
+             : creditPct >= model.cuts[0] || flags === 1 ? "Capped" : "Standard";
+  const action = {
+    "Standard": "Normal counterparty limits.",
+    "Capped": "Cap the uninsured balance and review every quarter.",
+    "Insured only": "Keep balances under $250k, or use an insured sweep or Treasury bills."
+  }[tier];
+  const values = {cap, npl, roa, cre, brok, unins, htm};
+  const rows = Object.keys(peers).map(k => ({key: k, label: labels[k], value: values[k], pct: pctOf(peers[k], values[k])}));
+  return {score, creditPct, flags, tier, action, rows, pct: d3.format(".0%")};
+}
+```
+
+<p class="sidebar-note">Enter figures from any bank's latest call report (free on the FDIC's BankFind site). Nothing you enter leaves the page.</p>
+
+## Column
+
+### Row {height=210px}
+
+```{ojs}
+//| echo: false
+html`<div class="quote-grid">
+  <div class="quote-card" style="border-left: 6px solid ${model.colors[check.tier]}">
+    <div class="quote-label">Policy tier</div>
+    <div class="quote-value">${check.tier}</div>
+    <div class="quote-sub">${check.action}</div>
+  </div>
+  <div class="quote-card">
+    <div class="quote-label">Credit score percentile</div>
+    <div class="quote-value">${check.pct(check.creditPct)}</div>
+    <div class="quote-sub">Among ${model.n.toLocaleString()} banks, ${model.quarter} (100% = riskiest)</div>
+  </div>
+  <div class="quote-card">
+    <div class="quote-label">Chance of failing within a year</div>
+    <div class="quote-value">${d3.format(".2~%")(check.score)}</div>
+    <div class="quote-sub">Credit model, fitted on 2007-09 reports</div>
+  </div>
+  <div class="quote-card">
+    <div class="quote-label">Run tests failed</div>
+    <div class="quote-value">${check.flags} of 2</div>
+    <div class="quote-sub">Uninsured ≥ ${model.unins}% · losses ≥ ${model.htm}% of equity</div>
+  </div>
+</div>`
+```
+
+### Row
+
+```{ojs}
+//| echo: false
+html`<div class="quote-card">
+  <div class="quote-label">Where this bank sits among all banks, ${model.quarter}</div>
+  ${Plot.plot({
+    marginLeft: 210, marginBottom: 40, height: 320, width: 1000,
+    x: {domain: [0, 1], tickFormat: "%", label: "Percentile among all banks (dashed line = typical bank)", grid: true},
+    y: {label: null, domain: check.rows.map(d => d.label)},
+    style: {fontFamily: "Geist, system-ui, sans-serif", fontSize: "12px", color: "#15153f"},
+    marks: [
+      Plot.ruleX([0.5], {stroke: "#15153f", strokeDasharray: "4,3"}),
+      Plot.ruleY(check.rows, {y: "label", x1: 0, x2: "pct", stroke: "#dfdff3", strokeWidth: 2}),
+      Plot.dot(check.rows, {x: "pct", y: "label", r: 7, fill: "#1919e6", stroke: "white", strokeWidth: 2,
+                            tip: true, title: d => `${d.label}: ${d.value} (percentile ${d3.format(".0%")(d.pct)})`})
+    ]
+  })}
+  <p class="quote-text muted">Percentiles come from the latest quarter's reports for all banks, summarised so no
+  individual bank can be identified. High capital and return on assets are good. High values of everything else are risks.</p>
+</div>`
+```

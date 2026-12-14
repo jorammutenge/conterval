@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 750" role="img" aria-label="Bank building"><rect width="1200" height="750" fill="#f5f5ff"/>
+<svg x="350" y="125" width="500" height="500" viewBox="0 0 256 256">
+  <!-- Pediment with a coin in the gable -->
+  <path d="M128 28 L232 82 L232 96 L24 96 L24 82 Z" fill="#191970"/>
+  <circle cx="128" cy="72" r="13" fill="#1919e6"/>
+  <circle cx="128" cy="72" r="5.5" fill="#ffffff"/>
+  <!-- Entablature -->
+  <rect x="34" y="102" width="188" height="12" rx="2" fill="#191970"/>
+  <!-- Five columns -->
+  <g fill="#1919e6">
+    <rect x="46" y="120" width="18" height="78" rx="2"/>
+    <rect x="83" y="120" width="18" height="78" rx="2"/>
+    <rect x="119" y="120" width="18" height="78" rx="2"/>
+    <rect x="155" y="120" width="18" height="78" rx="2"/>
+    <rect x="192" y="120" width="18" height="78" rx="2"/>
+  </g>
+  <!-- Steps -->
+  <rect x="34" y="204" width="188" height="12" rx="2" fill="#191970"/>
+  <rect x="20" y="222" width="216" height="14" rx="3" fill="#191970"/>
+</svg>
+</svg>
