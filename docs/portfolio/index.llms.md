@@ -2,6 +2,12 @@
 
 Data projects, from the problem to what was delivered.
 
+![](../portfolio/ai-warning-youtube-comments/cover.svg)
+
+##### An AI extinction warning, 20,000 comments later: what did viewers actually hear?
+
+Polars text analysis of 20,000 YouTube comments on an AI-risk podcast. The most-liked reaction wasn’t fear of superintelligence. It was wanting the internet switched off.
+
 ![](../portfolio/bank-risk-treasury/cover.svg)
 
 ##### Where should a company keep its cash? Bank risk for treasurers, 2008 to 2023
