@@ -3694,5 +3694,12 @@
     "title": "An AI extinction warning, 20,000 comments later: what did viewers actually hear?",
     "section": "Limits of this analysis",
     "text": "Limits of this analysis\n\nKeyword tags miss sarcasm, misspellings and the 6% of comments written in non-Latin scripts. The shares are best read as lower bounds and comparisons, not exact counts.\nYouTube shows like counts above 1,000 rounded, so the largest values are approximate. The hit rate doesn’t depend on those values.\nThe data is a snapshot from 20 December 2026. Likes keep accumulating, mostly on comments that are already popular.\nComments are a self-selected group: the people moved to write, not everyone who watched."
+  },
+  {
+    "objectID": "books.html#effective-duckdb",
+    "href": "books.html#effective-duckdb",
+    "title": "Books",
+    "section": "Effective DuckDB",
+    "text": "Effective DuckDB\nThis book teaches you to answer serious business questions using nothing but SQL. No prior SQL knowledge is required. It starts with the basics and progresses to real-world analyses of growth, anomalies, customer value, cohorts, funnels, and experiments. You’ll use DuckDB, a fast, free database that queries files directly on your computer without requiring a server. Nearly all the data is real and as messy as what you’ll encounter at work, from millions of bar sales in Texas to hourly readings from the US power grid. More importantly, you’ll learn to question your results before trusting them and turn queries into business decisions.\nBuy the book"
   }
 ]
