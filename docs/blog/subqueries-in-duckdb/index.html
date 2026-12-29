@@ -428,15 +428,19 @@ gtag('config', 'G-5Y1ZXKXMBX', { 'anonymize_ip': true});
 <section id="the-dataset" class="level2">
 <h2 data-anchor-id="the-dataset">The dataset</h2>
 <p>I’ll be using a dataset containing transactions from a clothing store. I’ll read the data directly from the web. First, I’ll create a temporary table called <em>sales</em>, which will contain the data I’ll use throughout the analysis.</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> TEMP <span class="kw">TABLE</span> sales <span class="kw">AS</span> (</span>
+<div id="68b94054" class="cell" data-execution_count="1">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> TEMP <span class="kw">TABLE</span> sales <span class="kw">AS</span> (</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">SELECT</span> <span class="op">*</span> EXCLUDE(<span class="st">'Account Number'</span>, <span class="st">'Account Name'</span>)</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    <span class="kw">FROM</span> read_csv_auto(</span>
 <span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>        <span class="st">'https://raw.githubusercontent.com/jorammutenge/learn-rust/refs/heads/main/sample_sales.csv'</span></span>
 <span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    )</span>
 <span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>);</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
 <p>Let’s display the data.</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> sales;</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<pre class="{txt}"><code>┌──────────┬──────────┬──────────┬────────────┬───────────┬─────────────────────┐
+<div id="0d7ccbaa" class="cell" data-execution_count="2">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> sales;</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>┌──────────┬──────────┬──────────┬────────────┬───────────┬─────────────────────┐
 │   sku    │ category │ quantity │ unit price │ ext price │        date         │
 │ varchar  │ varchar  │  int64   │   double   │  double   │      timestamp      │
 ├──────────┼──────────┼──────────┼────────────┼───────────┼─────────────────────┤
@@ -455,18 +459,24 @@ gtag('config', 'G-5Y1ZXKXMBX', { 'anonymize_ip': true});
 │ LK-02338 │ Sweater  │       11 │       86.4 │     950.4 │ 2014-02-14 20:10:42 │
 └──────────┴──────────┴──────────┴────────────┴───────────┴─────────────────────┘
   1000 rows (10 shown)        use .last to show entire result         6 columns</code></pre>
+</div>
+</div>
 </section>
 <section id="whats-a-subquery" class="level2">
 <h2 data-anchor-id="whats-a-subquery">What’s a subquery?</h2>
 <p>A subquery is simply a query within another query. For example, say I want to calculate the average <em>ext price</em>. I can use the query below:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">AVG</span>(<span class="ot">"ext price"</span>)</span>
+<div id="65c3b8d3" class="cell" data-execution_count="3">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">AVG</span>(<span class="ot">"ext price"</span>)</span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> sales;</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<pre class="{txt}"><code>┌───────────────────┐
+<div class="cell-output cell-output-stdout">
+<pre><code>┌───────────────────┐
 │ avg("ext price")  │
 │      double       │
 ├───────────────────┤
 │ 570.1799399999999 │
 └───────────────────┘</code></pre>
+</div>
+</div>
 <p>What if I wanted to answer the business question: What’s the average extended price by category? Answering this question involves performing two aggregations: <code>AVG</code> and <code>SUM</code>. It turns out that I can’t simply nest the two aggregations to achieve this. The query below fails to execute.</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">AVG</span>(<span class="fu">SUM</span>(<span class="ot">"ext price"</span>))</span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> sales</span>
@@ -477,31 +487,37 @@ aggregate function calls cannot be nested
 LINE 1: SELECT AVG(SUM("ext price"))
                    ^^^^^^^^^^^^^^^^</code></pre>
 <p>I need to break this computation into stages to answer the business question, and a subquery allows me to do that.</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">AVG</span>(<span class="ot">"ext price"</span>)</span>
+<div id="0424d4f8" class="cell" data-execution_count="4">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">AVG</span>(<span class="ot">"ext price"</span>)</span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> (</span>
 <span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>    <span class="kw">SELECT</span> <span class="fu">SUM</span>(<span class="ot">"ext price"</span>) <span class="kw">AS</span> <span class="ot">"ext price"</span></span>
 <span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">FROM</span> sales</span>
 <span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a>    <span class="kw">GROUP</span> <span class="kw">BY</span> <span class="kw">category</span></span>
 <span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a>);</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<pre class="{txt}"><code>┌────────────────────┐
+<div class="cell-output cell-output-stdout">
+<pre><code>┌────────────────────┐
 │  avg("ext price")  │
 │       double       │
 ├────────────────────┤
 │ 190059.98000000007 │
 └────────────────────┘</code></pre>
+</div>
+</div>
 <p>The subquery above first calculates the total extended price for each of the three categories: hats, sweaters, and socks. It then calculates the average of those three values. I nested the two queries, not the two aggregations. Do you now see how it’s a query within a query?</p>
 </section>
 <section id="uncorrelated-subqueries" class="level2">
 <h2 data-anchor-id="uncorrelated-subqueries">Uncorrelated subqueries</h2>
 <p>These are subqueries that can run independently of the outer query. The previous example is a good illustration. We can run each of the two queries contained in that example independently, and both would execute successfully. Here are two more examples of uncorrelated subqueries.</p>
 <p>I’ll begin with a query that answers the business question: Find the sales for the most expensive SKU. A successful query will return all rows associated with the SKU that has the highest unit price.</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="op">*</span></span>
+<div id="d8b263c7" class="cell" data-execution_count="5">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="op">*</span></span>
 <span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> sales</span>
 <span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> sku <span class="op">=</span> (</span>
 <span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">SELECT</span> arg_max(sku, <span class="ot">"unit price"</span>)</span>
 <span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a>    <span class="kw">FROM</span> sales</span>
 <span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a>);</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<pre class="{txt}"><code>┌──────────┬──────────┬──────────┬────────────┬───────────┬─────────────────────┐
+<div class="cell-output cell-output-stdout">
+<pre><code>┌──────────┬──────────┬──────────┬────────────┬───────────┬─────────────────────┐
 │   sku    │ category │ quantity │ unit price │ ext price │        date         │
 │ varchar  │ varchar  │  int64   │   double   │  double   │      timestamp      │
 ├──────────┼──────────┼──────────┼────────────┼───────────┼─────────────────────┤
@@ -520,33 +536,41 @@ LINE 1: SELECT AVG(SUM("ext price"))
 │ GS-95639 │ Socks    │        9 │      30.65 │    275.85 │ 2014-09-11 11:51:54 │
 └──────────┴──────────┴──────────┴────────────┴───────────┴─────────────────────┘
   78 rows (10 shown)         use .last to show entire result          6 columns</code></pre>
+</div>
+</div>
 <p>Again, I’ll emphasize that the two queries can run independently of each other.</p>
 <p>The next query answers the business question: Which order was placed most recently? A successful query will return the order placed on the latest date in the table.</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="op">*</span></span>
+<div id="ecd5ff02" class="cell" data-execution_count="6">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="op">*</span></span>
 <span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> sales</span>
 <span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> <span class="dt">date</span> <span class="op">=</span> (</span>
 <span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">SELECT</span> <span class="fu">MAX</span>(<span class="dt">date</span>)</span>
 <span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a>    <span class="kw">FROM</span> sales</span>
 <span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a>);</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<pre class="{txt}"><code>┌──────────┬──────────┬──────────┬────────────┬───────────┬─────────────────────┐
+<div class="cell-output cell-output-stdout">
+<pre><code>┌──────────┬──────────┬──────────┬────────────┬───────────┬─────────────────────┐
 │   sku    │ category │ quantity │ unit price │ ext price │        date         │
 │ varchar  │ varchar  │  int64   │   double   │  double   │      timestamp      │
 ├──────────┼──────────┼──────────┼────────────┼───────────┼─────────────────────┤
 │ ZC-07383 │ Sweater  │       14 │      42.27 │    591.78 │ 2014-09-30 19:57:34 │
 └──────────┴──────────┴──────────┴────────────┴───────────┴─────────────────────┘</code></pre>
+</div>
+</div>
 <p>The most recent order involved the purchase of 14 sweaters.</p>
 </section>
 <section id="correlated-subqueries" class="level2">
 <h2 data-anchor-id="correlated-subqueries">Correlated subqueries</h2>
 <p>In a correlated subquery, the inner query refers to a column from the outer query. For this reason, the two queries depend on each other to execute. I’ll now answer the following business question: Which orders outperform the average order value within their own category?</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="op">*</span></span>
+<div id="e9c3c211" class="cell" data-execution_count="7">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb14"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="op">*</span></span>
 <span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> sales s1</span>
 <span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> <span class="ot">"ext price"</span> <span class="op">&gt;</span> (</span>
 <span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">SELECT</span> <span class="fu">AVG</span>(s2.<span class="ot">"ext price"</span>)</span>
 <span id="cb14-5"><a href="#cb14-5" aria-hidden="true" tabindex="-1"></a>    <span class="kw">FROM</span> sales s2</span>
 <span id="cb14-6"><a href="#cb14-6" aria-hidden="true" tabindex="-1"></a>    <span class="kw">WHERE</span> s2.<span class="kw">category</span> <span class="op">=</span> s1.<span class="kw">category</span></span>
 <span id="cb14-7"><a href="#cb14-7" aria-hidden="true" tabindex="-1"></a>);</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<pre class="{txt}"><code>┌──────────┬──────────┬──────────┬────────────┬───────────┬─────────────────────┐
+<div class="cell-output cell-output-stdout">
+<pre><code>┌──────────┬──────────┬──────────┬────────────┬───────────┬─────────────────────┐
 │   sku    │ category │ quantity │ unit price │ ext price │        date         │
 │ varchar  │ varchar  │  int64   │   double   │  double   │      timestamp      │
 ├──────────┼──────────┼──────────┼────────────┼───────────┼─────────────────────┤
@@ -565,15 +589,19 @@ LINE 1: SELECT AVG(SUM("ext price"))
 │ LK-02338 │ Sweater  │       11 │       86.4 │     950.4 │ 2014-02-14 20:10:42 │
 └──────────┴──────────┴──────────┴────────────┴───────────┴─────────────────────┘
   403 rows (10 shown)         use .last to show entire result         6 columns</code></pre>
+</div>
+</div>
 <p>In the second example, I’ll answer the business question: Which orders fall below the median order value for their respective SKUs?</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb16"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="op">*</span></span>
+<div id="c65d40b1" class="cell" data-execution_count="8">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb16"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="op">*</span></span>
 <span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> sales s1</span>
 <span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> <span class="ot">"ext price"</span> <span class="op">&lt;</span> (</span>
 <span id="cb16-4"><a href="#cb16-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">SELECT</span> <span class="fu">MEDIAN</span>(s2.<span class="ot">"ext price"</span>)</span>
 <span id="cb16-5"><a href="#cb16-5" aria-hidden="true" tabindex="-1"></a>    <span class="kw">FROM</span> sales s2</span>
 <span id="cb16-6"><a href="#cb16-6" aria-hidden="true" tabindex="-1"></a>    <span class="kw">WHERE</span> s2.sku <span class="op">=</span> s1.sku</span>
 <span id="cb16-7"><a href="#cb16-7" aria-hidden="true" tabindex="-1"></a>);</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<pre class="{txt}"><code>┌──────────┬──────────┬──────────┬────────────┬───────────┬─────────────────────┐
+<div class="cell-output cell-output-stdout">
+<pre><code>┌──────────┬──────────┬──────────┬────────────┬───────────┬─────────────────────┐
 │   sku    │ category │ quantity │ unit price │ ext price │        date         │
 │ varchar  │ varchar  │  int64   │   double   │  double   │      timestamp      │
 ├──────────┼──────────┼──────────┼────────────┼───────────┼─────────────────────┤
@@ -592,11 +620,14 @@ LINE 1: SELECT AVG(SUM("ext price"))
 │ FT-50146 │ Sweater  │        2 │      46.48 │     92.96 │ 2014-08-10 16:20:32 │
 └──────────┴──────────┴──────────┴────────────┴───────────┴─────────────────────┘
   497 rows (10 shown)         use .last to show entire result         6 columns</code></pre>
+</div>
+</div>
 </section>
 <section id="what-to-remember" class="level2">
 <h2 data-anchor-id="what-to-remember">What to remember</h2>
 <p>The key difference between correlated and uncorrelated subqueries is independence. An uncorrelated subquery can run on its own and returns a value or set of values that the outer query uses for filtering. A correlated subquery, on the other hand, depends on the current row being evaluated by the outer query. This is why it references columns from the outer query within the subquery.</p>
 <p>When reading a query, a simple test is to ask yourself: Can the subquery be executed by itself? If the answer is yes, it is uncorrelated. If it relies on an outer table alias, such as <code>s1.category</code> or <code>s1.sku</code>, it is correlated.</p>
+<p>My new book <a href="https://leanpub.com/effective-duckdb">Effective DuckDB, on Leanpub</a> will teach you more ways to answer business questions with this powerful analytical tool.</p>
 
 
 </section>

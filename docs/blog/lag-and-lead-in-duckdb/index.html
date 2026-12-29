@@ -424,13 +424,17 @@ gtag('config', 'G-5Y1ZXKXMBX', { 'anonymize_ip': true});
 
 <p>One of the most powerful features of window functions is the ability to compare a row with another row in the same result set. Instead of treating each row in isolation, functions like <code>LAG</code> and <code>LEAD</code> allow me to “look backward” or “look forward” within an ordered set of data.</p>
 <p>I’ll use the <a href="https://github.com/jorammutenge/learn-rust/blob/main/sample_sales.csv">clothing store sales dataset</a> to answer some business questions using these two functions. Let me load the data into a table called <em>sales</em>.</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> TEMP <span class="kw">TABLE</span> sales <span class="kw">AS</span> (</span>
+<div id="398d48f3" class="cell" data-execution_count="1">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> TEMP <span class="kw">TABLE</span> sales <span class="kw">AS</span> (</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">SELECT</span> <span class="op">*</span> <span class="kw">FROM</span> read_csv_auto(<span class="st">'https://raw.githubusercontent.com/jorammutenge/learn-rust/refs/heads/main/sample_sales.csv'</span>)</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>);</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
 <p>Finally I’ll rename some columns to remove spaces in their names.</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">ALTER</span> <span class="kw">TABLE</span> sales <span class="kw">RENAME</span> <span class="kw">COLUMN</span> <span class="ot">"Account Name"</span> <span class="kw">TO</span> account_name;</span>
+<div id="8a994db8" class="cell" data-execution_count="2">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">ALTER</span> <span class="kw">TABLE</span> sales <span class="kw">RENAME</span> <span class="kw">COLUMN</span> <span class="ot">"Account Name"</span> <span class="kw">TO</span> account_name;</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="kw">ALTER</span> <span class="kw">TABLE</span> sales <span class="kw">RENAME</span> <span class="kw">COLUMN</span> <span class="ot">"unit price"</span> <span class="kw">TO</span> unit_price;</span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="kw">ALTER</span> <span class="kw">TABLE</span> sales <span class="kw">RENAME</span> <span class="kw">COLUMN</span> <span class="ot">"ext price"</span> <span class="kw">TO</span> ext_price;</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
 <section id="lag" class="level2">
 <h2 data-anchor-id="lag">LAG</h2>
 <p>The syntax for <code>LAG</code> is:</p>
@@ -452,7 +456,8 @@ gtag('config', 'G-5Y1ZXKXMBX', { 'anonymize_ip': true});
 <p>This avoids a NULL on the first row because DuckDB uses the current row’s revenue whenever a previous row doesn’t exist.</p>
 <p>With this understanding, I can answer a business question like: How did total revenue change compared to the previous day?</p>
 <p>This is one of the most common uses of <code>LAG</code>. I can calculate daily revenue and compare it to the prior day’s revenue.</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">WITH</span> daily_sales <span class="kw">AS</span> (</span>
+<div id="d27d8998" class="cell" data-execution_count="3">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">WITH</span> daily_sales <span class="kw">AS</span> (</span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">SELECT</span></span>
 <span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>        <span class="fu">CAST</span>(<span class="dt">date</span> <span class="kw">AS</span> <span class="dt">DATE</span>) <span class="kw">AS</span> sales_date,</span>
 <span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>        <span class="fu">SUM</span>(ext_price) <span class="kw">AS</span> revenue</span>
@@ -475,7 +480,8 @@ gtag('config', 'G-5Y1ZXKXMBX', { 'anonymize_ip': true});
 <span id="cb5-21"><a href="#cb5-21" aria-hidden="true" tabindex="-1"></a>    ) <span class="kw">AS</span> revenue_change</span>
 <span id="cb5-22"><a href="#cb5-22" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> daily_sales</span>
 <span id="cb5-23"><a href="#cb5-23" aria-hidden="true" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> sales_date;</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<pre class="{raw}"><code>┌────────────┬────────────────────┬──────────────────────┬────────────────┐
+<div class="cell-output cell-output-stdout">
+<pre><code>┌────────────┬────────────────────┬──────────────────────┬────────────────┐
 │ sales_date │      revenue       │ previous_day_revenue │ revenue_change │
 │    date    │       double       │        double        │     double     │
 ├────────────┼────────────────────┼──────────────────────┼────────────────┤
@@ -494,10 +500,13 @@ gtag('config', 'G-5Y1ZXKXMBX', { 'anonymize_ip': true});
 │ 2014-09-30 │            2162.52 │   2108.2200000000003 │           54.3 │
 └────────────┴────────────────────┴──────────────────────┴────────────────┘
   352 rows (10 shown)      use .last to show entire result      4 columns</code></pre>
+</div>
+</div>
 <p>This immediately highlights days where revenue surged or dropped relative to the previous trading day. For instance, I can see in the second row that revenue increased from the previous day. That’s why the <em>revenue_change</em> column shows a positive value 362.08.</p>
 <p>Another business question I could answer is: How does each category’s revenue compare to its previous sales day?</p>
 <p>This involves reseting the comparison for each category.</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">WITH</span> daily_category_sales <span class="kw">AS</span> (</span>
+<div id="92fffef4" class="cell" data-execution_count="4">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">WITH</span> daily_category_sales <span class="kw">AS</span> (</span>
 <span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">SELECT</span></span>
 <span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>        <span class="fu">CAST</span>(<span class="dt">date</span> <span class="kw">AS</span> <span class="dt">DATE</span>) <span class="kw">AS</span> sales_date,</span>
 <span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>        <span class="kw">category</span>,</span>
@@ -516,7 +525,8 @@ gtag('config', 'G-5Y1ZXKXMBX', { 'anonymize_ip': true});
 <span id="cb7-17"><a href="#cb7-17" aria-hidden="true" tabindex="-1"></a>    ) <span class="kw">AS</span> previous_category_revenue</span>
 <span id="cb7-18"><a href="#cb7-18" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> daily_category_sales</span>
 <span id="cb7-19"><a href="#cb7-19" aria-hidden="true" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> <span class="kw">category</span>, sales_date;</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<pre class="{raw}"><code>┌────────────┬──────────┬────────────────────┬───────────────────────────┐
+<div class="cell-output cell-output-stdout">
+<pre><code>┌────────────┬──────────┬────────────────────┬───────────────────────────┐
 │ sales_date │ category │      revenue       │ previous_category_revenue │
 │    date    │ varchar  │       double       │          double           │
 ├────────────┼──────────┼────────────────────┼───────────────────────────┤
@@ -535,6 +545,8 @@ gtag('config', 'G-5Y1ZXKXMBX', { 'anonymize_ip': true});
 │ 2014-09-30 │ Sweater  │ 1417.6799999999998 │        1594.8600000000001 │
 └────────────┴──────────┴────────────────────┴───────────────────────────┘
   639 rows (10 shown)     use .last to show entire result      4 columns</code></pre>
+</div>
+</div>
 <p>From this result set, I can answer questions such as: Did Sweater revenue increase compared to the last day Sweaters were sold?</p>
 <p>It’s worth noting that the comparison is performed independently for each category.</p>
 </section>
@@ -552,7 +564,8 @@ gtag('config', 'G-5Y1ZXKXMBX', { 'anonymize_ip': true});
 <p><code>expression</code> = revenue <code>offset</code> = 1 row ahead <code>default</code> = current row’s value</p>
 <p>A business question I can answer is: What was the revenue on the next sales day?</p>
 <p>This is the forward-looking equivalent of the first example.</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="kw">WITH</span> daily_sales <span class="kw">AS</span> (</span>
+<div id="a912f159" class="cell" data-execution_count="5">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="kw">WITH</span> daily_sales <span class="kw">AS</span> (</span>
 <span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">SELECT</span></span>
 <span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>        <span class="fu">CAST</span>(<span class="dt">date</span> <span class="kw">AS</span> <span class="dt">DATE</span>) <span class="kw">AS</span> sales_date,</span>
 <span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a>        <span class="fu">SUM</span>(ext_price) <span class="kw">AS</span> revenue</span>
@@ -568,7 +581,8 @@ gtag('config', 'G-5Y1ZXKXMBX', { 'anonymize_ip': true});
 <span id="cb11-14"><a href="#cb11-14" aria-hidden="true" tabindex="-1"></a>    ) <span class="kw">AS</span> next_day_revenue</span>
 <span id="cb11-15"><a href="#cb11-15" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> daily_sales</span>
 <span id="cb11-16"><a href="#cb11-16" aria-hidden="true" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> sales_date;</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<pre class="{raw}"><code>┌────────────┬────────────────────┬────────────────────┐
+<div class="cell-output cell-output-stdout">
+<pre><code>┌────────────┬────────────────────┬────────────────────┐
 │ sales_date │      revenue       │  next_day_revenue  │
 │    date    │       double       │       double       │
 ├────────────┼────────────────────┼────────────────────┤
@@ -587,9 +601,12 @@ gtag('config', 'G-5Y1ZXKXMBX', { 'anonymize_ip': true});
 │ 2014-09-30 │            2162.52 │               NULL │
 └────────────┴────────────────────┴────────────────────┘
   352 rows (10 shown)                        3 columns</code></pre>
+</div>
+</div>
 <p>From the result set, I can directly compare today’s revenue with the following sales day’s revenue.</p>
 <p>Another business question I can answer with <code>LEAD</code> is: Which transaction came immediately after each sale for a customer?</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span></span>
+<div id="ddb45654" class="cell" data-execution_count="6">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span></span>
 <span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>    account_name,</span>
 <span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">date</span>,</span>
 <span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a>    ext_price,</span>
@@ -599,31 +616,35 @@ gtag('config', 'G-5Y1ZXKXMBX', { 'anonymize_ip': true});
 <span id="cb13-8"><a href="#cb13-8" aria-hidden="true" tabindex="-1"></a>    ) <span class="kw">AS</span> next_purch_amt</span>
 <span id="cb13-9"><a href="#cb13-9" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> sales</span>
 <span id="cb13-10"><a href="#cb13-10" aria-hidden="true" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> account_name, <span class="dt">date</span>;</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<pre class="{raw}"><code>┌───────────────────────────┬─────────────────────┬───────────┬────────────────┐
-│       account_name        │        date         │ ext_price │ next_purch_amt │
-│          varchar          │      timestamp      │  double   │     double     │
-├───────────────────────────┼─────────────────────┼───────────┼────────────────┤
-│ Abbott PLC                │ 2014-03-18 16:11:54 │    755.44 │           NULL │
-│ Abbott, Rogahn and Bednar │ 2014-02-23 12:50:34 │     615.6 │           NULL │
-│ Abshire LLC               │ 2013-10-27 09:48:10 │     90.34 │         720.18 │
-│ Abshire LLC               │ 2013-12-25 01:45:45 │    720.18 │           NULL │
-│ Altenwerth, Stokes and P… │ 2014-06-25 07:38:43 │    843.31 │           NULL │
-│             ·             │          ·          │       ·   │             ·  │
-│             ·             │          ·          │       ·   │             ·  │
-│             ·             │          ·          │       ·   │             ·  │
-│ Ziemann, Reynolds and Mc… │ 2013-12-19 20:21:33 │    665.35 │           NULL │
-│ Zieme-Corkery             │ 2014-04-24 18:46:04 │     482.9 │           NULL │
-│ Zieme-Romaguera           │ 2013-11-20 13:59:21 │    260.13 │           NULL │
-│ Zulauf-Will               │ 2014-05-05 07:36:02 │     163.4 │         1246.8 │
-│ Zulauf-Will               │ 2014-06-07 21:09:16 │    1246.8 │           NULL │
-└───────────────────────────┴─────────────────────┴───────────┴────────────────┘
-  1000 rows (10 shown)        use .last to show entire result        4 columns</code></pre>
+<div class="cell-output cell-output-stdout">
+<pre><code>┌───────────────────────────────┬─────────────────────┬───────────┬────────────────┐
+│         account_name          │        date         │ ext_price │ next_purch_amt │
+│            varchar            │      timestamp      │  double   │     double     │
+├───────────────────────────────┼─────────────────────┼───────────┼────────────────┤
+│ Abbott PLC                    │ 2014-03-18 16:11:54 │    755.44 │           NULL │
+│ Abbott, Rogahn and Bednar     │ 2014-02-23 12:50:34 │     615.6 │           NULL │
+│ Abshire LLC                   │ 2013-10-27 09:48:10 │     90.34 │         720.18 │
+│ Abshire LLC                   │ 2013-12-25 01:45:45 │    720.18 │           NULL │
+│ Altenwerth, Stokes and Paucek │ 2014-06-25 07:38:43 │    843.31 │           NULL │
+│               ·               │          ·          │       ·   │             ·  │
+│               ·               │          ·          │       ·   │             ·  │
+│               ·               │          ·          │       ·   │             ·  │
+│ Ziemann, Reynolds and McClure │ 2013-12-19 20:21:33 │    665.35 │           NULL │
+│ Zieme-Corkery                 │ 2014-04-24 18:46:04 │     482.9 │           NULL │
+│ Zieme-Romaguera               │ 2013-11-20 13:59:21 │    260.13 │           NULL │
+│ Zulauf-Will                   │ 2014-05-05 07:36:02 │     163.4 │         1246.8 │
+│ Zulauf-Will                   │ 2014-06-07 21:09:16 │    1246.8 │           NULL │
+└───────────────────────────────┴─────────────────────┴───────────┴────────────────┘
+  1000 rows (10 shown)          use .last to show entire result          4 columns</code></pre>
+</div>
+</div>
 <p>From this result set, I can trace customer purchasing behavior over time and see what purchase amount followed each transaction.</p>
 </section>
 <section id="comparing-lag-and-lead" class="level2">
 <h2 data-anchor-id="comparing-lag-and-lead">Comparing LAG and LEAD</h2>
 <p>Sometimes it’s useful to look both backward and forward simultaneously. I can ask a business question like: How does a day’s revenue compare to both the previous and next sales days?</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb15"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="kw">WITH</span> daily_sales <span class="kw">AS</span> (</span>
+<div id="98bea06e" class="cell" data-execution_count="7">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb15"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="kw">WITH</span> daily_sales <span class="kw">AS</span> (</span>
 <span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">SELECT</span></span>
 <span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a>        <span class="fu">CAST</span>(<span class="dt">date</span> <span class="kw">AS</span> <span class="dt">DATE</span>) <span class="kw">AS</span> sales_date,</span>
 <span id="cb15-4"><a href="#cb15-4" aria-hidden="true" tabindex="-1"></a>        <span class="fu">SUM</span>(ext_price) <span class="kw">AS</span> revenue</span>
@@ -642,7 +663,8 @@ gtag('config', 'G-5Y1ZXKXMBX', { 'anonymize_ip': true});
 <span id="cb15-17"><a href="#cb15-17" aria-hidden="true" tabindex="-1"></a>    ) <span class="kw">AS</span> next_revenue</span>
 <span id="cb15-18"><a href="#cb15-18" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> daily_sales</span>
 <span id="cb15-19"><a href="#cb15-19" aria-hidden="true" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> sales_date;</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<pre class="{raw}"><code>┌────────────┬────────────────────┬────────────────────┬────────────────────┐
+<div class="cell-output cell-output-stdout">
+<pre><code>┌────────────┬────────────────────┬────────────────────┬────────────────────┐
 │ sales_date │      revenue       │  previous_revenue  │    next_revenue    │
 │    date    │       double       │       double       │       double       │
 ├────────────┼────────────────────┼────────────────────┼────────────────────┤
@@ -661,6 +683,8 @@ gtag('config', 'G-5Y1ZXKXMBX', { 'anonymize_ip': true});
 │ 2014-09-30 │            2162.52 │ 2108.2200000000003 │               NULL │
 └────────────┴────────────────────┴────────────────────┴────────────────────┘
   352 rows (10 shown)       use .last to show entire result       4 columns</code></pre>
+</div>
+</div>
 <p>The result set above creates a three-day view:</p>
 <pre class="{raw}"><code>Previous Day | Current Day | Next Day</code></pre>
 <p>making trend analysis much easier.</p>
@@ -668,6 +692,7 @@ gtag('config', 'G-5Y1ZXKXMBX', { 'anonymize_ip': true});
 <section id="what-to-remember" class="level2">
 <h2 data-anchor-id="what-to-remember">What to remember</h2>
 <p><code>LAG</code> and <code>LEAD</code> are among the most practical window functions in DuckDB because they allow a row to reference other rows without performing self-joins. <code>LAG</code> looks backward in an ordered dataset, while <code>LEAD</code> looks forward. When combined with <code>PARTITION BY</code>, they provide independent histories for groups such as categories, customers, or products. It doesn’t matter if you’re measuring day-over-day revenue changes, comparing customer purchases, or tracking category performance, these functions make it easy to understand how values evolve over time with remarkably little SQL code.</p>
+<p>Learn more ways to use DuckDB to answer business questions in my book <a href="https://leanpub.com/effective-duckdb">Effective DuckDB, on Leanpub</a>.</p>
 
 
 </section>

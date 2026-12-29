@@ -30,27 +30,35 @@ Now, let’s take a look at the data.
 FROM sales;
 ```
 
-``` {txt}
-┌──────────┬──────────┬──────────┬────────────┬───────────┬─────────────────────┐
-│   sku    │ category │ quantity │ unit price │ ext price │        date         │
-│ varchar  │ varchar  │  int64   │   double   │  double   │      timestamp      │
-├──────────┼──────────┼──────────┼────────────┼───────────┼─────────────────────┤
-│ HX-24728 │ Hat      │        1 │      98.98 │     98.98 │ 2014-09-28 11:56:02 │
-│ LK-02338 │ Sweater  │        9 │       34.8 │     313.2 │ 2014-04-24 16:51:22 │
-│ ZC-07383 │ Sweater  │       12 │      60.24 │    722.88 │ 2014-09-17 17:26:22 │
-│ QS-76400 │ Sweater  │        5 │      15.25 │     76.25 │ 2014-01-30 07:34:02 │
-│ RU-25060 │ Sweater  │       19 │      51.83 │    984.77 │ 2014-08-24 06:18:12 │
-│    ·     │    ·     │        · │        ·   │       ·   │          ·          │
-│    ·     │    ·     │        · │        ·   │       ·   │          ·          │
-│    ·     │    ·     │        · │        ·   │       ·   │          ·          │
-│ FT-50146 │ Sweater  │        2 │      46.48 │     92.96 │ 2014-08-10 16:20:32 │
-│ IC-59308 │ Socks    │       19 │      29.25 │    555.75 │ 2013-11-20 13:32:45 │
-│ IC-59308 │ Socks    │       18 │      54.79 │    986.22 │ 2014-03-10 08:11:59 │
-│ RU-25060 │ Sweater  │       15 │      62.53 │    937.95 │ 2014-04-11 02:50:03 │
-│ LK-02338 │ Sweater  │       11 │       86.4 │     950.4 │ 2014-02-14 20:10:42 │
-└──────────┴──────────┴──────────┴────────────┴───────────┴─────────────────────┘
-  1000 rows (10 shown)        use .last to show entire result         6 columns
-```
+    ┌──────────┬──────────┬──────────┬────────────┬───────────┬─────────────────────┐
+    │   sku    │ category │ quantity │ unit price │ ext price │        date         │
+    │ varchar  │ varchar  │  int64   │   double   │  double   │      timestamp      │
+    ├──────────┼──────────┼──────────┼────────────┼───────────┼─────────────────────┤
+    │ HX-24728 │ Hat      │        1 │      98.98 │     98.98 │ 2014-09-28 11:56:02 │
+    │ LK-02338 │ Sweater  │        9 │       34.8 │     313.2 │ 2014-04-24 16:51:22 │
+    │ ZC-07383 │ Sweater  │       12 │      60.24 │    722.88 │ 2014-09-17 17:26:22 │
+    │ QS-76400 │ Sweater  │        5 │      15.25 │     76.25 │ 2014-01-30 07:34:02 │
+    │ RU-25060 │ Sweater  │       19 │      51.83 │    984.77 │ 2014-08-24 06:18:12 │
+    │ FT-50146 │ Sweater  │        4 │      18.51 │     74.04 │ 2014-09-05 07:24:23 │
+    │ AE-95093 │ Socks    │        4 │      49.95 │     199.8 │ 2014-04-28 21:51:24 │
+    │ FT-50146 │ Sweater  │       14 │       68.2 │     954.8 │ 2013-12-04 13:53:26 │
+    │ HX-24728 │ Hat      │       16 │      52.99 │    847.84 │ 2014-02-07 14:53:59 │
+    │ FT-50146 │ Sweater  │        8 │      21.35 │     170.8 │ 2014-09-03 16:06:44 │
+    │    ·     │  ·       │        · │        ·   │       ·   │          ·          │
+    │    ·     │  ·       │        · │        ·   │       ·   │          ·          │
+    │    ·     │  ·       │        · │        ·   │       ·   │          ·          │
+    │ HX-24728 │ Hat      │        3 │      69.58 │    208.74 │ 2014-06-05 14:29:25 │
+    │ ZC-07383 │ Sweater  │       16 │      49.27 │    788.32 │ 2014-06-18 11:32:15 │
+    │ RU-25060 │ Sweater  │       16 │      36.89 │    590.24 │ 2014-07-12 15:39:23 │
+    │ IC-59308 │ Socks    │       10 │      50.71 │     507.1 │ 2014-02-06 04:42:38 │
+    │ LK-02338 │ Sweater  │       13 │      41.74 │    542.62 │ 2014-07-16 04:42:11 │
+    │ FT-50146 │ Sweater  │        2 │      46.48 │     92.96 │ 2014-08-10 16:20:32 │
+    │ IC-59308 │ Socks    │       19 │      29.25 │    555.75 │ 2013-11-20 13:32:45 │
+    │ IC-59308 │ Socks    │       18 │      54.79 │    986.22 │ 2014-03-10 08:11:59 │
+    │ RU-25060 │ Sweater  │       15 │      62.53 │    937.95 │ 2014-04-11 02:50:03 │
+    │ LK-02338 │ Sweater  │       11 │       86.4 │     950.4 │ 2014-02-14 20:10:42 │
+    └──────────┴──────────┴──────────┴────────────┴───────────┴─────────────────────┘
+      1000 rows (20 shown)        use .last to show entire result         6 columns
 
 The data has been successfully loaded into the *sales* table. However, some of the column names contain spaces, which makes them a little cumbersome to work with. I’ll rename those columns to remove the spaces.
 
@@ -80,22 +88,20 @@ ORDER BY sales_year NULLS FIRST,
          category NULLS FIRST;
 ```
 
-``` {txt}
-┌────────────┬──────────┬────────────────────┐
-│ sales_year │ category │      revenue       │
-│   int64    │ varchar  │       double       │
-├────────────┼──────────┼────────────────────┤
-│       NULL │ NULL     │          570179.94 │
-│       2013 │ NULL     │          144831.94 │
-│       2013 │ Hat      │ 30468.799999999996 │
-│       2013 │ Socks    │ 41042.409999999996 │
-│       2013 │ Sweater  │           73320.73 │
-│       2014 │ NULL     │           425348.0 │
-│       2014 │ Hat      │           68825.21 │
-│       2014 │ Socks    │ 128127.52000000003 │
-│       2014 │ Sweater  │ 228395.26999999996 │
-└────────────┴──────────┴────────────────────┘
-```
+    ┌────────────┬──────────┬────────────────────┐
+    │ sales_year │ category │      revenue       │
+    │   int64    │ varchar  │       double       │
+    ├────────────┼──────────┼────────────────────┤
+    │       NULL │ NULL     │          570179.94 │
+    │       2013 │ NULL     │ 144831.93999999997 │
+    │       2013 │ Hat      │ 30468.799999999996 │
+    │       2013 │ Socks    │ 41042.409999999996 │
+    │       2013 │ Sweater  │           73320.73 │
+    │       2014 │ NULL     │           425348.0 │
+    │       2014 │ Hat      │           68825.21 │
+    │       2014 │ Socks    │ 128127.52000000003 │
+    │       2014 │ Sweater  │ 228395.26999999996 │
+    └────────────┴──────────┴────────────────────┘
 
 The query above produces a hierarchy with three levels:
 
@@ -120,28 +126,26 @@ ORDER BY category NULLS FIRST,
          sku NULLS FIRST;
 ```
 
-``` {txt}
-┌──────────┬──────────┬────────────┐
-│ category │   sku    │ units_sold │
-│ varchar  │ varchar  │   int128   │
-├──────────┼──────────┼────────────┤
-│ NULL     │ NULL     │      10565 │
-│ Hat      │ NULL     │       1889 │
-│ Hat      │ HX-24728 │        756 │
-│ Hat      │ XX-25746 │       1133 │
-│ Socks    │ NULL     │       3125 │
-│ Socks    │ AE-95093 │       1062 │
-│ Socks    │ GS-95639 │        823 │
-│ Socks    │ IC-59308 │       1240 │
-│ Sweater  │ NULL     │       5551 │
-│ Sweater  │ FT-50146 │        995 │
-│ Sweater  │ LK-02338 │       1036 │
-│ Sweater  │ QS-76400 │       1209 │
-│ Sweater  │ RU-25060 │       1167 │
-│ Sweater  │ ZC-07383 │       1144 │
-└──────────┴──────────┴────────────┘
-  14 rows                3 columns
-```
+    ┌──────────┬──────────┬────────────┐
+    │ category │   sku    │ units_sold │
+    │ varchar  │ varchar  │   int128   │
+    ├──────────┼──────────┼────────────┤
+    │ NULL     │ NULL     │      10565 │
+    │ Hat      │ NULL     │       1889 │
+    │ Hat      │ HX-24728 │        756 │
+    │ Hat      │ XX-25746 │       1133 │
+    │ Socks    │ NULL     │       3125 │
+    │ Socks    │ AE-95093 │       1062 │
+    │ Socks    │ GS-95639 │        823 │
+    │ Socks    │ IC-59308 │       1240 │
+    │ Sweater  │ NULL     │       5551 │
+    │ Sweater  │ FT-50146 │        995 │
+    │ Sweater  │ LK-02338 │       1036 │
+    │ Sweater  │ QS-76400 │       1209 │
+    │ Sweater  │ RU-25060 │       1167 │
+    │ Sweater  │ ZC-07383 │       1144 │
+    └──────────┴──────────┴────────────┘
+      14 rows                3 columns
 
 Finally, here’s another business question your boss is likely to ask regularly: How does revenue break down by month, by year, and across the entire store?
 
@@ -160,30 +164,28 @@ ORDER BY 1 NULLS FIRST,
          2 NULLS FIRST;
 ```
 
-``` {txt}
-┌────────────┬─────────────┬────────────────────┐
-│ sales_year │ sales_month │      revenue       │
-│   int64    │    int64    │       double       │
-├────────────┼─────────────┼────────────────────┤
-│       NULL │        NULL │          570179.94 │
-│       2013 │        NULL │ 144831.94000000003 │
-│       2013 │           9 │             543.24 │
-│       2013 │          10 │  40943.06000000002 │
-│       2013 │          11 │  40545.57000000001 │
-│       2013 │          12 │           62800.07 │
-│       2014 │        NULL │ 425347.99999999994 │
-│       2014 │           1 │  45818.04999999999 │
-│       2014 │           2 │  43784.77000000001 │
-│       2014 │           3 │            44237.5 │
-│       2014 │           4 │  48084.74999999999 │
-│       2014 │           5 │  38486.70999999999 │
-│       2014 │           6 │           36714.16 │
-│       2014 │           7 │  52599.61999999999 │
-│       2014 │           8 │  61112.51999999998 │
-│       2014 │           9 │ 54509.920000000006 │
-└────────────┴─────────────┴────────────────────┘
-  16 rows                             3 columns
-```
+    ┌────────────┬─────────────┬────────────────────┐
+    │ sales_year │ sales_month │      revenue       │
+    │   int64    │    int64    │       double       │
+    ├────────────┼─────────────┼────────────────────┤
+    │       NULL │        NULL │          570179.94 │
+    │       2013 │        NULL │ 144831.94000000003 │
+    │       2013 │           9 │             543.24 │
+    │       2013 │          10 │  40943.06000000002 │
+    │       2013 │          11 │  40545.57000000001 │
+    │       2013 │          12 │           62800.07 │
+    │       2014 │        NULL │ 425347.99999999994 │
+    │       2014 │           1 │  45818.04999999999 │
+    │       2014 │           2 │  43784.77000000001 │
+    │       2014 │           3 │            44237.5 │
+    │       2014 │           4 │  48084.74999999999 │
+    │       2014 │           5 │  38486.70999999999 │
+    │       2014 │           6 │           36714.16 │
+    │       2014 │           7 │  52599.61999999999 │
+    │       2014 │           8 │  61112.51999999998 │
+    │       2014 │           9 │ 54509.920000000006 │
+    └────────────┴─────────────┴────────────────────┘
+      16 rows                             3 columns
 
 > **TIP:**
 >
@@ -206,22 +208,20 @@ ORDER BY sales_year NULLS FIRST,
          category NULLS FIRST;
 ```
 
-``` {txt}
-┌────────────┬──────────┬────────────────────┐
-│ sales_year │ category │      revenue       │
-│   int64    │ varchar  │       double       │
-├────────────┼──────────┼────────────────────┤
-│       NULL │ NULL     │          570179.94 │
-│       2013 │ NULL     │ 144831.93999999997 │
-│       2013 │ Hat      │ 30468.799999999996 │
-│       2013 │ Socks    │ 41042.409999999996 │
-│       2013 │ Sweater  │           73320.73 │
-│       2014 │ NULL     │           425348.0 │
-│       2014 │ Hat      │           68825.21 │
-│       2014 │ Socks    │ 128127.52000000003 │
-│       2014 │ Sweater  │ 228395.26999999996 │
-└────────────┴──────────┴────────────────────┘
-```
+    ┌────────────┬──────────┬────────────────────┐
+    │ sales_year │ category │      revenue       │
+    │   int64    │ varchar  │       double       │
+    ├────────────┼──────────┼────────────────────┤
+    │       NULL │ NULL     │          570179.94 │
+    │       2013 │ NULL     │          144831.94 │
+    │       2013 │ Hat      │ 30468.799999999996 │
+    │       2013 │ Socks    │ 41042.409999999996 │
+    │       2013 │ Sweater  │           73320.73 │
+    │       2014 │ NULL     │           425348.0 │
+    │       2014 │ Hat      │           68825.21 │
+    │       2014 │ Socks    │ 128127.52000000003 │
+    │       2014 │ Sweater  │ 228395.26999999996 │
+    └────────────┴──────────┴────────────────────┘
 
 As expected, the result is the same. You could say that, in DuckDB, `ROLLUP` is syntactic sugar for `GROUPING SETS`.
 
@@ -242,26 +242,24 @@ ORDER BY sales_year NULLS FIRST,
          category NULLS FIRST;
 ```
 
-``` {txt}
-┌────────────┬──────────┬────────────────────┐
-│ sales_year │ category │      revenue       │
-│   int64    │ varchar  │       double       │
-├────────────┼──────────┼────────────────────┤
-│       NULL │ NULL     │          570179.94 │
-│       NULL │ Hat      │  99294.01000000001 │
-│       NULL │ Socks    │ 169169.93000000002 │
-│       NULL │ Sweater  │ 301715.99999999994 │
-│       2013 │ NULL     │          144831.94 │
-│       2013 │ Hat      │ 30468.799999999996 │
-│       2013 │ Socks    │ 41042.409999999996 │
-│       2013 │ Sweater  │           73320.73 │
-│       2014 │ NULL     │           425348.0 │
-│       2014 │ Hat      │           68825.21 │
-│       2014 │ Socks    │ 128127.52000000003 │
-│       2014 │ Sweater  │ 228395.26999999996 │
-└────────────┴──────────┴────────────────────┘
-  12 rows                          3 columns
-```
+    ┌────────────┬──────────┬────────────────────┐
+    │ sales_year │ category │      revenue       │
+    │   int64    │ varchar  │       double       │
+    ├────────────┼──────────┼────────────────────┤
+    │       NULL │ NULL     │          570179.94 │
+    │       NULL │ Hat      │  99294.01000000001 │
+    │       NULL │ Socks    │ 169169.93000000002 │
+    │       NULL │ Sweater  │ 301715.99999999994 │
+    │       2013 │ NULL     │          144831.94 │
+    │       2013 │ Hat      │ 30468.799999999996 │
+    │       2013 │ Socks    │ 41042.409999999996 │
+    │       2013 │ Sweater  │           73320.73 │
+    │       2014 │ NULL     │           425348.0 │
+    │       2014 │ Hat      │           68825.21 │
+    │       2014 │ Socks    │ 128127.52000000003 │
+    │       2014 │ Sweater  │ 228395.26999999996 │
+    └────────────┴──────────┴────────────────────┘
+      12 rows                          3 columns
 
 Notice that the result contains 12 rows, compared with the 9 rows produced by the query using `ROLLUP`. This is because `CUBE` generates four levels of aggregation:
 
@@ -273,3 +271,5 @@ Notice that the result contains 12 rows, compared with the 9 rows produced by th
 `ROLLUP` does not include the “Category only” aggregation level in its hierarchy.
 
 I hope I’ve cleared up some of the confusion surrounding these SQL concepts, or at least made them a little easier to understand. I certainly have a much better understanding of them now. Let me know if you do too.
+
+Checkout [Effective DuckDB, on Leanpub](https://leanpub.com/effective-duckdb) to learn more.

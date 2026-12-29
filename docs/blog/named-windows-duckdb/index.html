@@ -428,27 +428,35 @@ gtag('config', 'G-5Y1ZXKXMBX', { 'anonymize_ip': true});
 <h2 data-anchor-id="the-dataset">The dataset</h2>
 <p>Since I can’t use actual data from my clients, I’ll use a clothing store sales dataset to demonstrate how I use named windows when working with client data. You can download the <a href="https://github.com/jorammutenge/learn-rust/blob/main/sample_sales.csv">full dataset</a> from my GitHub repository.</p>
 <p>I’ll read the data directly from the URL and load it into a temporary table called <em>sales</em>.</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> TEMP <span class="kw">TABLE</span> sales <span class="kw">AS</span> (</span>
+<div id="99dd58fd" class="cell" data-execution_count="1">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> TEMP <span class="kw">TABLE</span> sales <span class="kw">AS</span> (</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">SELECT</span> <span class="op">*</span> <span class="kw">FROM</span> read_csv_auto(<span class="st">'https://raw.githubusercontent.com/jorammutenge/learn-rust/refs/heads/main/sample_sales.csv'</span>)</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>);</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
 <p>I’ll display a sample of five rows to check that the data has been loaded correctly.</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> sales</span>
+<div id="7428ccdc" class="cell" data-execution_count="2">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> sales</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="kw">USING</span> <span class="kw">SAMPLE</span> <span class="dv">5</span>;</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<pre class="{txt}"><code>┌────────────────┬──────────────────┬──────────┬──────────┬───┬────────────┬───────────┬─────────────────────┐
-│ Account Number │   Account Name   │   sku    │ category │ … │ unit price │ ext price │        date         │
-│     int64      │     varchar      │ varchar  │ varchar  │ … │   double   │  double   │      timestamp      │
-├────────────────┼──────────────────┼──────────┼──────────┼───┼────────────┼───────────┼─────────────────────┤
-│         269278 │ Luettgen-Ritchie │ ZC-07383 │ Sweater  │ … │      20.64 │     41.28 │ 2014-09-27 15:47:56 │
-│         225551 │ Huels LLC        │ QS-76400 │ Sweater  │ … │      82.51 │    660.08 │ 2014-08-28 11:16:54 │
-│         542855 │ Kuhlman and Sons │ RU-25060 │ Sweater  │ … │       86.2 │    1551.6 │ 2013-10-28 20:08:42 │
-│         345320 │ Jenkins Inc      │ AE-95093 │ Socks    │ … │      76.06 │    1521.2 │ 2014-09-06 02:06:08 │
-│         431043 │ Grimes-Schmidt   │ ZC-07383 │ Sweater  │ … │      20.47 │    327.52 │ 2014-08-25 08:40:46 │
-└────────────────┴──────────────────┴──────────┴──────────┴───┴────────────┴───────────┴─────────────────────┘
-  5 rows                         use .last to show entire result                         8 columns (7 shown)</code></pre>
+<div class="cell-output cell-output-stdout">
+<pre><code>┌────────────────┬─────────────────────────────┬──────────┬───┬────────────┬───────────┬─────────────────────┐
+│ Account Number │        Account Name         │   sku    │ … │ unit price │ ext price │        date         │
+│     int64      │           varchar           │ varchar  │ … │   double   │  double   │      timestamp      │
+├────────────────┼─────────────────────────────┼──────────┼───┼────────────┼───────────┼─────────────────────┤
+│         487807 │ Osinski, Littel and Bartol… │ XX-25746 │ … │      31.25 │     125.0 │ 2014-05-06 14:18:58 │
+│         151300 │ Upton, Runolfsson and O'Re… │ QS-76400 │ … │      61.28 │     306.4 │ 2014-09-08 06:30:47 │
+│         884187 │ Monahan, Bogan and White    │ GS-95639 │ … │       59.7 │     537.3 │ 2014-03-08 06:38:33 │
+│          29068 │ Brekke and Sons             │ RU-25060 │ … │      98.81 │    197.62 │ 2014-03-27 17:00:29 │
+│         447783 │ Beatty Inc                  │ LK-02338 │ … │      28.85 │    201.95 │ 2014-02-15 05:37:06 │
+└────────────────┴─────────────────────────────┴──────────┴───┴────────────┴───────────┴─────────────────────┘
+  5 rows                         use .last to show entire result                         8 columns (6 shown)</code></pre>
+</div>
+</div>
 <p>I don’t like having spaces in column names, so I’ll rename a few columns.</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">ALTER</span> <span class="kw">TABLE</span> sales <span class="kw">RENAME</span> <span class="kw">COLUMN</span> <span class="ot">"Account Name"</span> <span class="kw">TO</span> <span class="kw">account</span>;</span>
+<div id="051235a8" class="cell" data-execution_count="3">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">ALTER</span> <span class="kw">TABLE</span> sales <span class="kw">RENAME</span> <span class="kw">COLUMN</span> <span class="ot">"Account Name"</span> <span class="kw">TO</span> <span class="kw">account</span>;</span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="kw">ALTER</span> <span class="kw">TABLE</span> sales <span class="kw">RENAME</span> <span class="kw">COLUMN</span> <span class="ot">"unit price"</span> <span class="kw">TO</span> unit_price;</span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="kw">ALTER</span> <span class="kw">TABLE</span> sales <span class="kw">RENAME</span> <span class="kw">COLUMN</span> <span class="ot">"ext price"</span> <span class="kw">TO</span> ext_price;</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
 </section>
 <section id="regular-window-functions" class="level2">
 <h2 data-anchor-id="regular-window-functions">Regular window functions</h2>
@@ -460,7 +468,8 @@ gtag('config', 'G-5Y1ZXKXMBX', { 'anonymize_ip': true});
 </ul>
 <p>Notice that all three calculations require exactly the same window definition, which covers seven days.</p>
 <p>Here’s how I’d write the query without using named windows. Since transaction-level data is usually too granular for moving-window analysis, I’ll first create a common table expression (CTE) called <em>daily_sales</em> that aggregates daily transactions by <em>category</em>.</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">WITH</span> daily_sales <span class="kw">AS</span> (</span>
+<div id="f4dbb168" class="cell" data-execution_count="4">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">WITH</span> daily_sales <span class="kw">AS</span> (</span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">SELECT</span></span>
 <span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>        <span class="fu">CAST</span>(<span class="dt">date</span> <span class="kw">AS</span> <span class="dt">DATE</span>) <span class="kw">AS</span> sales_date,</span>
 <span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>        <span class="kw">category</span>,</span>
@@ -495,7 +504,8 @@ gtag('config', 'G-5Y1ZXKXMBX', { 'anonymize_ip': true});
 <span id="cb5-33"><a href="#cb5-33" aria-hidden="true" tabindex="-1"></a>    ) <span class="kw">AS</span> max_7day_sales</span>
 <span id="cb5-34"><a href="#cb5-34" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-35"><a href="#cb5-35" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> daily_sales;</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<pre class="{txt}"><code>┌────────────┬──────────┬────────────────────┬────────────────┬────────────────────┐
+<div class="cell-output cell-output-stdout">
+<pre><code>┌────────────┬──────────┬────────────────────┬────────────────┬────────────────────┐
 │ sales_date │ category │   avg_7day_sales   │ min_7day_sales │   max_7day_sales   │
 │    date    │ varchar  │       double       │     double     │       double       │
 ├────────────┼──────────┼────────────────────┼────────────────┼────────────────────┤
@@ -514,6 +524,8 @@ gtag('config', 'G-5Y1ZXKXMBX', { 'anonymize_ip': true});
 │ 2014-09-30 │ Sweater  │          1029.1975 │         256.96 │ 1594.8600000000001 │
 └────────────┴──────────┴────────────────────┴────────────────┴────────────────────┘
   639 rows (10 shown)          use .last to show entire result           5 columns</code></pre>
+</div>
+</div>
 <p>Notice how the window definition is repeated for every calculation. This is the code that defines the seven-day window:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">PARTITION</span> <span class="kw">BY</span> <span class="kw">category</span></span>
 <span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> sales_date</span>
@@ -524,7 +536,8 @@ gtag('config', 'G-5Y1ZXKXMBX', { 'anonymize_ip': true});
 <section id="named-window-functions" class="level2">
 <h2 data-anchor-id="named-window-functions">Named window functions</h2>
 <p>I’ll now rewrite the query using a named window. This allows me to define the window once and reuse it across all three calculations.</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">WITH</span> daily_sales <span class="kw">AS</span> (</span>
+<div id="06830d88" class="cell" data-execution_count="5">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">WITH</span> daily_sales <span class="kw">AS</span> (</span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">SELECT</span></span>
 <span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>        <span class="fu">CAST</span>(<span class="dt">date</span> <span class="kw">AS</span> <span class="dt">DATE</span>) <span class="kw">AS</span> sales_date,</span>
 <span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>        <span class="kw">category</span>,</span>
@@ -549,7 +562,8 @@ gtag('config', 'G-5Y1ZXKXMBX', { 'anonymize_ip': true});
 <span id="cb8-23"><a href="#cb8-23" aria-hidden="true" tabindex="-1"></a>    <span class="kw">RANGE</span> <span class="kw">BETWEEN</span> <span class="dt">INTERVAL</span> <span class="dv">3</span> DAYS <span class="kw">PRECEDING</span></span>
 <span id="cb8-24"><a href="#cb8-24" aria-hidden="true" tabindex="-1"></a>          <span class="kw">AND</span> <span class="dt">INTERVAL</span> <span class="dv">3</span> DAYS <span class="kw">FOLLOWING</span></span>
 <span id="cb8-25"><a href="#cb8-25" aria-hidden="true" tabindex="-1"></a>);</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<pre class="{txt}"><code>┌────────────┬──────────┬────────────────────┬────────────────┬────────────────────┐
+<div class="cell-output cell-output-stdout">
+<pre><code>┌────────────┬──────────┬────────────────────┬────────────────┬────────────────────┐
 │ sales_date │ category │   avg_7day_sales   │ min_7day_sales │   max_7day_sales   │
 │    date    │ varchar  │       double       │     double     │       double       │
 ├────────────┼──────────┼────────────────────┼────────────────┼────────────────────┤
@@ -568,6 +582,8 @@ gtag('config', 'G-5Y1ZXKXMBX', { 'anonymize_ip': true});
 │ 2014-09-30 │ Sweater  │          1029.1975 │         256.96 │ 1594.8600000000001 │
 └────────────┴──────────┴────────────────────┴────────────────┴────────────────────┘
   639 rows (10 shown)          use .last to show entire result           5 columns</code></pre>
+</div>
+</div>
 <p>Now the complex window definition lives in one place. Whenever DuckDB encounters <code>OVER sales_window</code>, it uses the entire window definition associated with that name.</p>
 <div class="callout callout-style-default callout-tip callout-titled">
 <div class="callout-header d-flex align-content-center">
@@ -588,7 +604,8 @@ Tip
 <p>Now that I’ve explained what a named window is and how to use it, let’s look at a business question a client wanted answered:</p>
 <p><em>Which days had sales performance that was unusually strong or weak compared with nearby days in the same product category?</em></p>
 <p>To understand how to answer this question, I’ll start by looking at the part of the query that calculates the percentile distributions.</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="kw">WITH</span> daily_category_sales <span class="kw">AS</span> (</span>
+<div id="2d1091ee" class="cell" data-execution_count="6">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="kw">WITH</span> daily_category_sales <span class="kw">AS</span> (</span>
 <span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">SELECT</span></span>
 <span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a>        <span class="fu">CAST</span>(<span class="dt">date</span> <span class="kw">AS</span> <span class="dt">DATE</span>) <span class="kw">AS</span> sales_date,</span>
 <span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a>        <span class="kw">category</span>,</span>
@@ -620,25 +637,28 @@ Tip
 <span id="cb10-30"><a href="#cb10-30" aria-hidden="true" tabindex="-1"></a>)</span>
 <span id="cb10-31"><a href="#cb10-31" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-32"><a href="#cb10-32" aria-hidden="true" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> <span class="kw">category</span>, sales_date;</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<pre class="{txt}"><code>┌────────────┬──────────┬────────────────────┬───────────┬───────────┬────────────────────────────────────────┐
-│ sales_date │ category │   daily_revenue    │ local_min │ local_max │               quartiles                │
-│    date    │ varchar  │       double       │  double   │  double   │                double[]                │
-├────────────┼──────────┼────────────────────┼───────────┼───────────┼────────────────────────────────────────┤
-│ 2013-10-05 │ Hat      │              423.3 │    281.82 │     423.3 │ [281.82, 281.82, 423.3]                │
-│ 2013-10-07 │ Hat      │             281.82 │     46.11 │     423.3 │ [46.11, 281.82, 423.3]                 │
-│ 2013-10-09 │ Hat      │              46.11 │     46.11 │   1575.36 │ [46.11, 281.82, 1575.36]               │
-│ 2013-10-12 │ Hat      │            1575.36 │     46.11 │   1575.36 │ [46.11, 171.7, 209.76]                 │
-│ 2013-10-13 │ Hat      │             209.76 │     171.7 │   1575.36 │ [171.7, 209.76, 1575.36]               │
-│     ·      │  ·       │                ·   │       ·   │      ·    │            ·                           │
-│     ·      │  ·       │                ·   │       ·   │      ·    │            ·                           │
-│     ·      │  ·       │                ·   │       ·   │      ·    │            ·                           │
-│ 2014-09-26 │ Sweater  │            1115.32 │    256.96 │   1594.86 │ [403.97, 847.29, 1115.32]              │
-│ 2014-09-27 │ Sweater  │             847.29 │    256.96 │   1594.86 │ [713.13, 848.4200000000001, 1417.6799… │
-│ 2014-09-28 │ Sweater  │             256.96 │    256.96 │   1594.86 │ [847.29, 848.4200000000001, 1417.6799… │
-│ 2014-09-29 │ Sweater  │ 1594.8600000000001 │    256.96 │   1594.86 │ [847.29, 1115.32, 1417.6799999999998]  │
-│ 2014-09-30 │ Sweater  │ 1417.6799999999998 │    256.96 │   1594.86 │ [256.96, 847.29, 1417.6799999999998]   │
-└────────────┴──────────┴────────────────────┴───────────┴───────────┴────────────────────────────────────────┘
-  639 rows (10 shown)                        use .last to show entire result                        6 columns</code></pre>
+<div class="cell-output cell-output-stdout">
+<pre><code>┌────────────┬──────────┬────────────────────┬───────────┬───────────┬───────────────────────────────────────┐
+│ sales_date │ category │   daily_revenue    │ local_min │ local_max │               quartiles               │
+│    date    │ varchar  │       double       │  double   │  double   │               double[]                │
+├────────────┼──────────┼────────────────────┼───────────┼───────────┼───────────────────────────────────────┤
+│ 2013-10-05 │ Hat      │              423.3 │    281.82 │     423.3 │ [281.82, 281.82, 423.3]               │
+│ 2013-10-07 │ Hat      │             281.82 │     46.11 │     423.3 │ [46.11, 281.82, 423.3]                │
+│ 2013-10-09 │ Hat      │              46.11 │     46.11 │   1575.36 │ [46.11, 281.82, 1575.36]              │
+│ 2013-10-12 │ Hat      │            1575.36 │     46.11 │   1575.36 │ [46.11, 171.7, 209.76]                │
+│ 2013-10-13 │ Hat      │             209.76 │     171.7 │   1575.36 │ [171.7, 209.76, 1575.36]              │
+│     ·      │  ·       │                ·   │       ·   │      ·    │            ·                          │
+│     ·      │  ·       │                ·   │       ·   │      ·    │            ·                          │
+│     ·      │  ·       │                ·   │       ·   │      ·    │            ·                          │
+│ 2014-09-26 │ Sweater  │            1115.32 │    256.96 │   1594.86 │ [403.97, 847.29, 1115.32]             │
+│ 2014-09-27 │ Sweater  │             847.29 │    256.96 │   1594.86 │ [713.13, 848.4200000000001, 1417.679… │
+│ 2014-09-28 │ Sweater  │             256.96 │    256.96 │   1594.86 │ [847.29, 848.4200000000001, 1417.679… │
+│ 2014-09-29 │ Sweater  │ 1594.8600000000001 │    256.96 │   1594.86 │ [847.29, 1115.32, 1417.6799999999998] │
+│ 2014-09-30 │ Sweater  │ 1417.6799999999998 │    256.96 │   1594.86 │ [256.96, 847.29, 1417.6799999999998]  │
+└────────────┴──────────┴────────────────────┴───────────┴───────────┴───────────────────────────────────────┘
+  639 rows (10 shown)                       use .last to show entire result                        6 columns</code></pre>
+</div>
+</div>
 <p>So, how do we make sense of these results? Consider the first row:</p>
 <ul>
 <li><em>daily_revenue</em> = 423.3: Hat sales generated $423.30 that day.</li>
@@ -653,7 +673,8 @@ Tip
 <li><strong>Q3</strong> or <strong>75<sup>th</sup> percentile</strong> = $423.30 - This means 75% of transactions are below $423.30.</li>
 </ul>
 <p>Now that I know the typical range of sales, represented by the first and third quartiles (Q1 and Q3), I can classify each day as unusually low, typical, or unusually high by comparing its daily revenue against these values. Here’s the query that answers the business question.</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="kw">WITH</span> daily_category_sales <span class="kw">AS</span> (</span>
+<div id="0d34c531" class="cell" data-execution_count="7">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="kw">WITH</span> daily_category_sales <span class="kw">AS</span> (</span>
 <span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">SELECT</span></span>
 <span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a>        <span class="fu">CAST</span>(<span class="dt">date</span> <span class="kw">AS</span> <span class="dt">DATE</span>) <span class="kw">AS</span> sales_date,</span>
 <span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a>        <span class="kw">category</span>,</span>
@@ -702,7 +723,8 @@ Tip
 <span id="cb12-47"><a href="#cb12-47" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb12-48"><a href="#cb12-48" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> category_stats</span>
 <span id="cb12-49"><a href="#cb12-49" aria-hidden="true" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> <span class="kw">category</span>, sales_date;</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<pre class="{txt}"><code>┌────────────┬──────────┬────────────────────┬────────┬────────────────────┬────────────────┐
+<div class="cell-output cell-output-stdout">
+<pre><code>┌────────────┬──────────┬────────────────────┬────────┬────────────────────┬────────────────┐
 │ sales_date │ category │   daily_revenue    │   q1   │         q3         │   sales_flag   │
 │    date    │ varchar  │       double       │ double │       double       │    varchar     │
 ├────────────┼──────────┼────────────────────┼────────┼────────────────────┼────────────────┤
@@ -721,6 +743,8 @@ Tip
 │ 2014-09-30 │ Sweater  │ 1417.6799999999998 │ 256.96 │ 1417.6799999999998 │ Typical        │
 └────────────┴──────────┴────────────────────┴────────┴────────────────────┴────────────────┘
   639 rows (10 shown)               use .last to show entire result               6 columns</code></pre>
+</div>
+</div>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center">
 <div class="callout-icon-container">
@@ -739,6 +763,7 @@ Note
 <section id="what-to-remember" class="level2">
 <h2 data-anchor-id="what-to-remember">What to remember</h2>
 <p>Named windows let you define a complex window once and reuse it across multiple window functions. This makes analytical SQL easier to read, maintain, and modify, particularly when several calculations rely on the same window definition.</p>
+<p>Checkout my book <a href="https://leanpub.com/effective-duckdb">Effective DuckDB, on Leanpub</a> to learn how to use SQL to answer business questions effectively.</p>
 
 
 </section>

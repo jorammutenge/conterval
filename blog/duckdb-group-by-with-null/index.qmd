@@ -354,3 +354,5 @@ ORDER BY ALL;
 Performing `GROUP BY` operations in DuckDB includes null values by default. If you don't want nulls to be part of the aggregation, you must filter them out. Alternatively, you can replace them with an informative value such as `"Unknown"`.
 
 This is an important consideration when analyzing data. Many analysts overlook null values when grouping their data, which can lead to unexpected results and inaccurate reporting.
+
+Learn more ways to use DuckDB in my book {{< var duckdb_book >}}.

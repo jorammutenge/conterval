@@ -1,0 +1,5 @@
+{
+  "argv": ["python", "{resource_dir}/kernel.py", "-f", "{connection_file}"],
+  "display_name": "DuckDB SQL",
+  "language": "sql"
+}

@@ -150,11 +150,11 @@
   </url>
   <url>
     <loc>https://www.conterval.com/blog/subqueries-in-duckdb/index.html</loc>
-    <lastmod>2026-12-04T01:28:41.117Z</lastmod>
+    <lastmod>2026-12-29T04:35:39.631Z</lastmod>
   </url>
   <url>
     <loc>https://www.conterval.com/blog/grouping-sets-and-rollup/index.html</loc>
-    <lastmod>2026-12-04T01:27:12.923Z</lastmod>
+    <lastmod>2026-12-29T05:06:04.826Z</lastmod>
   </url>
   <url>
     <loc>https://www.conterval.com/blog/thinking-in-tables/index.html</loc>
@@ -174,7 +174,7 @@
   </url>
   <url>
     <loc>https://www.conterval.com/blog/duckdb-group-by-with-null/index.html</loc>
-    <lastmod>2026-12-04T01:28:02.085Z</lastmod>
+    <lastmod>2026-12-29T05:10:50.994Z</lastmod>
   </url>
   <url>
     <loc>https://www.conterval.com/blog/delete-record-in-polars/index.html</loc>
@@ -418,7 +418,7 @@
   </url>
   <url>
     <loc>https://www.conterval.com/blog/named-windows-duckdb/index.html</loc>
-    <lastmod>2026-12-04T01:24:13.315Z</lastmod>
+    <lastmod>2026-12-29T04:24:02.933Z</lastmod>
   </url>
   <url>
     <loc>https://www.conterval.com/blog/advanced-styling-in-pandas/index.html</loc>
@@ -698,11 +698,11 @@
   </url>
   <url>
     <loc>https://www.conterval.com/blog/lag-and-lead-in-duckdb/index.html</loc>
-    <lastmod>2026-12-10T04:15:08.005Z</lastmod>
+    <lastmod>2026-12-29T04:26:38.040Z</lastmod>
   </url>
   <url>
     <loc>https://www.conterval.com/blog/lateral-joins-in-duckdb/index.html</loc>
-    <lastmod>2026-12-10T17:06:22.000Z</lastmod>
+    <lastmod>2026-12-29T04:28:58.542Z</lastmod>
   </url>
   <url>
     <loc>https://www.conterval.com/portfolio/titanic-life-insurance/dashboard.html</loc>

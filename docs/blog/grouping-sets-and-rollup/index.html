@@ -426,12 +426,16 @@ gtag('config', 'G-5Y1ZXKXMBX', { 'anonymize_ip': true});
 <section id="the-dataset" class="level2">
 <h2 data-anchor-id="the-dataset">The dataset</h2>
 <p>I’ll use a dataset that should be familiar to my regular readers: the clothing store sales dataset. I’ll start by creating a temporary table called <em>sales</em> to store all 1,000 rows of data.</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> TEMP <span class="kw">TABLE</span> sales <span class="kw">AS</span> (</span>
+<div id="97336b8b" class="cell" data-execution_count="2">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> TEMP <span class="kw">TABLE</span> sales <span class="kw">AS</span> (</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="op">*</span> EXCLUDE(<span class="ot">"Account Number"</span>,<span class="ot">"Account Name"</span>)</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> read_csv_auto(<span class="st">'https://raw.githubusercontent.com/jorammutenge/learn-rust/refs/heads/main/sample_sales.csv'</span>));</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
 <p>Now, let’s take a look at the data.</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> sales;</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<pre class="{txt}"><code>┌──────────┬──────────┬──────────┬────────────┬───────────┬─────────────────────┐
+<div id="755aeda3" class="cell" data-execution_count="3">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> sales;</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>┌──────────┬──────────┬──────────┬────────────┬───────────┬─────────────────────┐
 │   sku    │ category │ quantity │ unit price │ ext price │        date         │
 │ varchar  │ varchar  │  int64   │   double   │  double   │      timestamp      │
 ├──────────┼──────────┼──────────┼────────────┼───────────┼─────────────────────┤
@@ -440,25 +444,40 @@ gtag('config', 'G-5Y1ZXKXMBX', { 'anonymize_ip': true});
 │ ZC-07383 │ Sweater  │       12 │      60.24 │    722.88 │ 2014-09-17 17:26:22 │
 │ QS-76400 │ Sweater  │        5 │      15.25 │     76.25 │ 2014-01-30 07:34:02 │
 │ RU-25060 │ Sweater  │       19 │      51.83 │    984.77 │ 2014-08-24 06:18:12 │
-│    ·     │    ·     │        · │        ·   │       ·   │          ·          │
-│    ·     │    ·     │        · │        ·   │       ·   │          ·          │
-│    ·     │    ·     │        · │        ·   │       ·   │          ·          │
+│ FT-50146 │ Sweater  │        4 │      18.51 │     74.04 │ 2014-09-05 07:24:23 │
+│ AE-95093 │ Socks    │        4 │      49.95 │     199.8 │ 2014-04-28 21:51:24 │
+│ FT-50146 │ Sweater  │       14 │       68.2 │     954.8 │ 2013-12-04 13:53:26 │
+│ HX-24728 │ Hat      │       16 │      52.99 │    847.84 │ 2014-02-07 14:53:59 │
+│ FT-50146 │ Sweater  │        8 │      21.35 │     170.8 │ 2014-09-03 16:06:44 │
+│    ·     │  ·       │        · │        ·   │       ·   │          ·          │
+│    ·     │  ·       │        · │        ·   │       ·   │          ·          │
+│    ·     │  ·       │        · │        ·   │       ·   │          ·          │
+│ HX-24728 │ Hat      │        3 │      69.58 │    208.74 │ 2014-06-05 14:29:25 │
+│ ZC-07383 │ Sweater  │       16 │      49.27 │    788.32 │ 2014-06-18 11:32:15 │
+│ RU-25060 │ Sweater  │       16 │      36.89 │    590.24 │ 2014-07-12 15:39:23 │
+│ IC-59308 │ Socks    │       10 │      50.71 │     507.1 │ 2014-02-06 04:42:38 │
+│ LK-02338 │ Sweater  │       13 │      41.74 │    542.62 │ 2014-07-16 04:42:11 │
 │ FT-50146 │ Sweater  │        2 │      46.48 │     92.96 │ 2014-08-10 16:20:32 │
 │ IC-59308 │ Socks    │       19 │      29.25 │    555.75 │ 2013-11-20 13:32:45 │
 │ IC-59308 │ Socks    │       18 │      54.79 │    986.22 │ 2014-03-10 08:11:59 │
 │ RU-25060 │ Sweater  │       15 │      62.53 │    937.95 │ 2014-04-11 02:50:03 │
 │ LK-02338 │ Sweater  │       11 │       86.4 │     950.4 │ 2014-02-14 20:10:42 │
 └──────────┴──────────┴──────────┴────────────┴───────────┴─────────────────────┘
-  1000 rows (10 shown)        use .last to show entire result         6 columns</code></pre>
+  1000 rows (20 shown)        use .last to show entire result         6 columns</code></pre>
+</div>
+</div>
 <p>The data has been successfully loaded into the <em>sales</em> table. However, some of the column names contain spaces, which makes them a little cumbersome to work with. I’ll rename those columns to remove the spaces.</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">ALTER</span> <span class="kw">TABLE</span> sales <span class="kw">RENAME</span> <span class="kw">COLUMN</span> <span class="ot">"unit price"</span> <span class="kw">TO</span> unit_price;</span>
+<div id="693d9d3f" class="cell" data-execution_count="4">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">ALTER</span> <span class="kw">TABLE</span> sales <span class="kw">RENAME</span> <span class="kw">COLUMN</span> <span class="ot">"unit price"</span> <span class="kw">TO</span> unit_price;</span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="kw">ALTER</span> <span class="kw">TABLE</span> sales <span class="kw">RENAME</span> <span class="kw">COLUMN</span> <span class="ot">"ext price"</span> <span class="kw">TO</span> ext_price;</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
 </section>
 <section id="grouping-sets" class="level2">
 <h2 data-anchor-id="grouping-sets">Grouping sets</h2>
 <p><code>GROUPING SETS</code> is a special type of <code>GROUP BY</code> that allows you to explicitly specify the levels of aggregation you want. It’s easiest to understand when viewed as a hierarchy. Consider the following business question: What are the sales by product category and year, the sales by year, and the total sales across the entire store?</p>
 <p>The query below answers that question.</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span></span>
+<div id="e67e9fd7" class="cell" data-execution_count="5">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span></span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">year</span>(<span class="dt">date</span>) <span class="kw">AS</span> sales_year,</span>
 <span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    <span class="kw">category</span>,</span>
 <span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>    <span class="fu">SUM</span>(ext_price) <span class="kw">AS</span> revenue</span>
@@ -470,12 +489,13 @@ gtag('config', 'G-5Y1ZXKXMBX', { 'anonymize_ip': true});
 <span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a>)</span>
 <span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> sales_year <span class="kw">NULLS</span> <span class="fu">FIRST</span>,</span>
 <span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a>         <span class="kw">category</span> <span class="kw">NULLS</span> <span class="fu">FIRST</span>;</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<pre class="{txt}"><code>┌────────────┬──────────┬────────────────────┐
+<div class="cell-output cell-output-stdout">
+<pre><code>┌────────────┬──────────┬────────────────────┐
 │ sales_year │ category │      revenue       │
 │   int64    │ varchar  │       double       │
 ├────────────┼──────────┼────────────────────┤
 │       NULL │ NULL     │          570179.94 │
-│       2013 │ NULL     │          144831.94 │
+│       2013 │ NULL     │ 144831.93999999997 │
 │       2013 │ Hat      │ 30468.799999999996 │
 │       2013 │ Socks    │ 41042.409999999996 │
 │       2013 │ Sweater  │           73320.73 │
@@ -484,6 +504,8 @@ gtag('config', 'G-5Y1ZXKXMBX', { 'anonymize_ip': true});
 │       2014 │ Socks    │ 128127.52000000003 │
 │       2014 │ Sweater  │ 228395.26999999996 │
 └────────────┴──────────┴────────────────────┘</code></pre>
+</div>
+</div>
 <p>The query above produces a hierarchy with three levels:</p>
 <ol type="1">
 <li>At the bottom of the hierarchy is the grand aggregation, represented by <code>()</code>. This gives us the total sales across the entire dataset. In the query result, this is the row where both <em>sales_year</em> and <em>category</em> are NULL.</li>
@@ -491,7 +513,8 @@ gtag('config', 'G-5Y1ZXKXMBX', { 'anonymize_ip': true});
 <li>The third level is represented by <code>(sales_year, category)</code>. This gives us the total sales for each category within each year. These are the rows where neither column contains NULL values.</li>
 </ol>
 <p>Let’s answer another business question: How many items were sold by SKU, by category, and across the entire store?</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span></span>
+<div id="4b1ddae5" class="cell" data-execution_count="6">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span></span>
 <span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">category</span>,</span>
 <span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    sku,</span>
 <span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>    <span class="fu">SUM</span>(quantity) <span class="kw">AS</span> units_sold</span>
@@ -503,7 +526,8 @@ gtag('config', 'G-5Y1ZXKXMBX', { 'anonymize_ip': true});
 <span id="cb7-10"><a href="#cb7-10" aria-hidden="true" tabindex="-1"></a>)</span>
 <span id="cb7-11"><a href="#cb7-11" aria-hidden="true" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> <span class="kw">category</span> <span class="kw">NULLS</span> <span class="fu">FIRST</span>,</span>
 <span id="cb7-12"><a href="#cb7-12" aria-hidden="true" tabindex="-1"></a>         sku <span class="kw">NULLS</span> <span class="fu">FIRST</span>;</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<pre class="{txt}"><code>┌──────────┬──────────┬────────────┐
+<div class="cell-output cell-output-stdout">
+<pre><code>┌──────────┬──────────┬────────────┐
 │ category │   sku    │ units_sold │
 │ varchar  │ varchar  │   int128   │
 ├──────────┼──────────┼────────────┤
@@ -523,8 +547,11 @@ gtag('config', 'G-5Y1ZXKXMBX', { 'anonymize_ip': true});
 │ Sweater  │ ZC-07383 │       1144 │
 └──────────┴──────────┴────────────┘
   14 rows                3 columns</code></pre>
+</div>
+</div>
 <p>Finally, here’s another business question your boss is likely to ask regularly: How does revenue break down by month, by year, and across the entire store?</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span></span>
+<div id="7461d4fc" class="cell" data-execution_count="7">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span></span>
 <span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">year</span>(<span class="dt">date</span>) <span class="kw">AS</span> sales_year,</span>
 <span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">month</span>(<span class="dt">date</span>) <span class="kw">AS</span> sales_month,</span>
 <span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a>    <span class="fu">SUM</span>(ext_price) <span class="kw">AS</span> revenue</span>
@@ -536,7 +563,8 @@ gtag('config', 'G-5Y1ZXKXMBX', { 'anonymize_ip': true});
 <span id="cb9-10"><a href="#cb9-10" aria-hidden="true" tabindex="-1"></a>)</span>
 <span id="cb9-11"><a href="#cb9-11" aria-hidden="true" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> <span class="dv">1</span> <span class="kw">NULLS</span> <span class="fu">FIRST</span>,</span>
 <span id="cb9-12"><a href="#cb9-12" aria-hidden="true" tabindex="-1"></a>         <span class="dv">2</span> <span class="kw">NULLS</span> <span class="fu">FIRST</span>;</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<pre class="{txt}"><code>┌────────────┬─────────────┬────────────────────┐
+<div class="cell-output cell-output-stdout">
+<pre><code>┌────────────┬─────────────┬────────────────────┐
 │ sales_year │ sales_month │      revenue       │
 │   int64    │    int64    │       double       │
 ├────────────┼─────────────┼────────────────────┤
@@ -558,6 +586,8 @@ gtag('config', 'G-5Y1ZXKXMBX', { 'anonymize_ip': true});
 │       2014 │           9 │ 54509.920000000006 │
 └────────────┴─────────────┴────────────────────┘
   16 rows                             3 columns</code></pre>
+</div>
+</div>
 <div class="callout callout-style-default callout-tip callout-titled">
 <div class="callout-header d-flex align-content-center">
 <div class="callout-icon-container">
@@ -576,7 +606,8 @@ Tip
 <h2 data-anchor-id="rollup">Rollup</h2>
 <p>The <code>ROLLUP</code> operation produces the same results as <code>GROUPING SETS</code>. However, instead of explicitly listing all the aggregation levels, as we did in the queries above, <code>ROLLUP</code> automatically generates a hierarchy from left to right.</p>
 <p>The query below answers the same question as our very first query, but this time using <code>ROLLUP</code>.</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span></span>
+<div id="066ed427" class="cell" data-execution_count="8">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span></span>
 <span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">year</span>(<span class="dt">date</span>) <span class="kw">AS</span> sales_year,</span>
 <span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>    <span class="kw">category</span>,</span>
 <span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a>    <span class="fu">SUM</span>(ext_price) <span class="kw">AS</span> revenue</span>
@@ -584,12 +615,13 @@ Tip
 <span id="cb11-6"><a href="#cb11-6" aria-hidden="true" tabindex="-1"></a><span class="kw">GROUP</span> <span class="kw">BY</span> <span class="kw">ROLLUP</span> (sales_year, <span class="kw">category</span>)</span>
 <span id="cb11-7"><a href="#cb11-7" aria-hidden="true" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> sales_year <span class="kw">NULLS</span> <span class="fu">FIRST</span>,</span>
 <span id="cb11-8"><a href="#cb11-8" aria-hidden="true" tabindex="-1"></a>         <span class="kw">category</span> <span class="kw">NULLS</span> <span class="fu">FIRST</span>;</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<pre class="{txt}"><code>┌────────────┬──────────┬────────────────────┐
+<div class="cell-output cell-output-stdout">
+<pre><code>┌────────────┬──────────┬────────────────────┐
 │ sales_year │ category │      revenue       │
 │   int64    │ varchar  │       double       │
 ├────────────┼──────────┼────────────────────┤
 │       NULL │ NULL     │          570179.94 │
-│       2013 │ NULL     │ 144831.93999999997 │
+│       2013 │ NULL     │          144831.94 │
 │       2013 │ Hat      │ 30468.799999999996 │
 │       2013 │ Socks    │ 41042.409999999996 │
 │       2013 │ Sweater  │           73320.73 │
@@ -598,13 +630,16 @@ Tip
 │       2014 │ Socks    │ 128127.52000000003 │
 │       2014 │ Sweater  │ 228395.26999999996 │
 └────────────┴──────────┴────────────────────┘</code></pre>
+</div>
+</div>
 <p>As expected, the result is the same. You could say that, in DuckDB, <code>ROLLUP</code> is syntactic sugar for <code>GROUPING SETS</code>.</p>
 </section>
 <section id="cube" class="level2">
 <h2 data-anchor-id="cube">Cube</h2>
 <p>Unlike <code>ROLLUP</code> and <code>GROUPING SETS</code>, <code>CUBE</code> generates every possible combination of aggregations. To see how it works, let’s modify the business question from our first example:</p>
 <p>What is the revenue by year and category, by year regardless of category, by category regardless of year, and across the entire store?</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span></span>
+<div id="edf27d61" class="cell" data-execution_count="9">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span></span>
 <span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">year</span>(<span class="dt">date</span>) <span class="kw">AS</span> sales_year,</span>
 <span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a>    <span class="kw">category</span>,</span>
 <span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a>    <span class="fu">SUM</span>(ext_price) <span class="kw">AS</span> revenue</span>
@@ -612,7 +647,8 @@ Tip
 <span id="cb13-6"><a href="#cb13-6" aria-hidden="true" tabindex="-1"></a><span class="kw">GROUP</span> <span class="kw">BY</span> <span class="kw">CUBE</span>(sales_year, <span class="kw">category</span>)</span>
 <span id="cb13-7"><a href="#cb13-7" aria-hidden="true" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> sales_year <span class="kw">NULLS</span> <span class="fu">FIRST</span>,</span>
 <span id="cb13-8"><a href="#cb13-8" aria-hidden="true" tabindex="-1"></a>         <span class="kw">category</span> <span class="kw">NULLS</span> <span class="fu">FIRST</span>;</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<pre class="{txt}"><code>┌────────────┬──────────┬────────────────────┐
+<div class="cell-output cell-output-stdout">
+<pre><code>┌────────────┬──────────┬────────────────────┐
 │ sales_year │ category │      revenue       │
 │   int64    │ varchar  │       double       │
 ├────────────┼──────────┼────────────────────┤
@@ -630,6 +666,8 @@ Tip
 │       2014 │ Sweater  │ 228395.26999999996 │
 └────────────┴──────────┴────────────────────┘
   12 rows                          3 columns</code></pre>
+</div>
+</div>
 <p>Notice that the result contains 12 rows, compared with the 9 rows produced by the query using <code>ROLLUP</code>. This is because <code>CUBE</code> generates four levels of aggregation:</p>
 <ul>
 <li>Year and category</li>
@@ -639,6 +677,7 @@ Tip
 </ul>
 <p><code>ROLLUP</code> does not include the “Category only” aggregation level in its hierarchy.</p>
 <p>I hope I’ve cleared up some of the confusion surrounding these SQL concepts, or at least made them a little easier to understand. I certainly have a much better understanding of them now. Let me know if you do too.</p>
+<p>Checkout <a href="https://leanpub.com/effective-duckdb">Effective DuckDB, on Leanpub</a> to learn more.</p>
 
 
 </section>

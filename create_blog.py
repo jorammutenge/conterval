@@ -11,6 +11,7 @@ Usage:
     python create_blog.py "my new post"        # creates blog/my-new-post
     python create_blog.py "my-new-post" --categories 100DaysOfPolars
     python create_blog.py "my-new-post" --categories 100DaysOfPolars Python DataScience
+    python create_blog.py "my-new-post" --duckdb   # {sql} cells run in DuckDB
 """
 
 # import os
@@ -31,13 +32,14 @@ def slugify(name):
     return re.sub(r'\s+', '-', name.strip())
 
 
-def create_blog_post(directory_name, categories=None):
+def create_blog_post(directory_name, categories=None, duckdb=False):
     """
     Create a new blog post directory with index.qmd file.
     
     Args:
         directory_name (str): Name of the directory to create inside blog/
         categories (list, optional): List of category names for the blog post
+        duckdb (bool, optional): Run the post's {sql} cells in DuckDB
     """
     # Get current date in ISO format
     current_date = datetime.now().strftime('%Y-%m-%d')
@@ -64,6 +66,8 @@ def create_blog_post(directory_name, categories=None):
         categories_str = ', '.join(categories)
         categories_line = f"categories: [{categories_str}]\n"
     
+    jupyter_line = "jupyter: duckdb-sql\n" if duckdb else ""
+
     # Content for index.qmd file
     qmd_content = f"""---
 title: "Title"
@@ -75,7 +79,7 @@ toc: true
 toc-title: 'Sections'
 toc-location: right
 toc-depth: 3
-{categories_line}---
+{categories_line}{jupyter_line}---
 
 """
     
@@ -116,6 +120,12 @@ Examples:
         help='Categories for the blog post (optional)'
     )
     
+    parser.add_argument(
+        '--duckdb',
+        action='store_true',
+        help="Run the post's {sql} cells in DuckDB and show their results"
+    )
+
     # Parse arguments
     args = parser.parse_args()
     
@@ -132,7 +142,7 @@ Examples:
         sys.exit(1)
     
     # Create the blog post
-    success = create_blog_post(directory_name, args.categories)
+    success = create_blog_post(directory_name, args.categories, args.duckdb)
     
     if success:
         print(f"\nBlog post '{directory_name}' created successfully!")

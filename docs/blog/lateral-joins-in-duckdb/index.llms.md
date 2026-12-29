@@ -68,27 +68,25 @@ FROM sales
 GROUP BY account_name;
 ```
 
-``` {raw}
-┌───────────────────────────────┬──────────────────┐
-│         account_name          │ largest_purchase │
-│            varchar            │      double      │
-├───────────────────────────────┼──────────────────┤
-│ Fritsch-Glover                │           819.96 │
-│ Goyette, Kessler and Goodwin  │            109.3 │
-│ Luettgen-Ritchie              │          1011.45 │
-│ Marvin, Johnson and McDermott │           1443.0 │
-│ Runolfsdottir-VonRueden       │           378.17 │
-│        ·                      │              ·   │
-│        ·                      │              ·   │
-│        ·                      │              ·   │
-│ Schulist-Spencer              │            124.2 │
-│ Collins, Goldner and Reichel  │           765.24 │
-│ Orn-Pfannerstill              │            998.3 │
-│ Hoppe PLC                     │           275.76 │
-│ Wilkinson, Spinka and Block   │           763.84 │
-└───────────────────────────────┴──────────────────┘
-  718 rows (10 shown)                    2 columns
-```
+    ┌───────────────────────────────┬──────────────────┐
+    │         account_name          │ largest_purchase │
+    │            varchar            │      double      │
+    ├───────────────────────────────┼──────────────────┤
+    │ Rogahn-Towne                  │           346.25 │
+    │ Ernser-Dare                   │            348.3 │
+    │ Schamberger, Hudson and Kuhic │           664.58 │
+    │ Bashirian-Lakin               │            355.2 │
+    │ Spencer-Watsica               │           1630.8 │
+    │     ·                         │              ·   │
+    │     ·                         │              ·   │
+    │     ·                         │              ·   │
+    │ Kohler Ltd                    │          1269.45 │
+    │ Tillman-Schowalter            │           430.54 │
+    │ Borer-Bernier                 │            888.2 │
+    │ Dibbert Inc                   │           873.62 │
+    │ Schultz and Sons              │           590.24 │
+    └───────────────────────────────┴──────────────────┘
+      718 rows (10 shown)                    2 columns
 
 Yes, this tells me the largest purchase amount for each customer. But what if I also want to know:
 
@@ -121,27 +119,25 @@ CROSS JOIN LATERAL (
 ORDER BY c.account_name;
 ```
 
-``` {raw}
-┌───────────────────────────────┬─────────────────────┬──────────┬───────────┐
-│         account_name          │        date         │   sku    │ ext_price │
-│            varchar            │      timestamp      │ varchar  │  double   │
-├───────────────────────────────┼─────────────────────┼──────────┼───────────┤
-│ Abbott PLC                    │ 2014-03-18 16:11:54 │ IC-59308 │    755.44 │
-│ Abbott, Rogahn and Bednar     │ 2014-02-23 12:50:34 │ ZC-07383 │     615.6 │
-│ Abshire LLC                   │ 2013-12-25 01:45:45 │ RU-25060 │    720.18 │
-│ Altenwerth, Stokes and Paucek │ 2014-06-25 07:38:43 │ RU-25060 │    843.31 │
-│ Ankunding-McCullough          │ 2014-04-14 12:10:06 │ FT-50146 │     132.3 │
-│      ·                        │          ·          │    ·     │       ·   │
-│      ·                        │          ·          │    ·     │       ·   │
-│      ·                        │          ·          │    ·     │       ·   │
-│ Zboncak LLC                   │ 2013-12-26 11:09:43 │ FT-50146 │     97.92 │
-│ Ziemann, Reynolds and McClure │ 2013-12-19 20:21:33 │ IC-59308 │    665.35 │
-│ Zieme-Corkery                 │ 2014-04-24 18:46:04 │ IC-59308 │     482.9 │
-│ Zieme-Romaguera               │ 2013-11-20 13:59:21 │ QS-76400 │    260.13 │
-│ Zulauf-Will                   │ 2014-06-07 21:09:16 │ IC-59308 │    1246.8 │
-└───────────────────────────────┴─────────────────────┴──────────┴───────────┘
-  718 rows (10 shown)       use .last to show entire result        4 columns
-```
+    ┌───────────────────────────────┬─────────────────────┬──────────┬───────────┐
+    │         account_name          │        date         │   sku    │ ext_price │
+    │            varchar            │      timestamp      │ varchar  │  double   │
+    ├───────────────────────────────┼─────────────────────┼──────────┼───────────┤
+    │ Abbott PLC                    │ 2014-03-18 16:11:54 │ IC-59308 │    755.44 │
+    │ Abbott, Rogahn and Bednar     │ 2014-02-23 12:50:34 │ ZC-07383 │     615.6 │
+    │ Abshire LLC                   │ 2013-12-25 01:45:45 │ RU-25060 │    720.18 │
+    │ Altenwerth, Stokes and Paucek │ 2014-06-25 07:38:43 │ RU-25060 │    843.31 │
+    │ Ankunding-McCullough          │ 2014-04-14 12:10:06 │ FT-50146 │     132.3 │
+    │      ·                        │          ·          │    ·     │       ·   │
+    │      ·                        │          ·          │    ·     │       ·   │
+    │      ·                        │          ·          │    ·     │       ·   │
+    │ Zboncak LLC                   │ 2013-12-26 11:09:43 │ FT-50146 │     97.92 │
+    │ Ziemann, Reynolds and McClure │ 2013-12-19 20:21:33 │ IC-59308 │    665.35 │
+    │ Zieme-Corkery                 │ 2014-04-24 18:46:04 │ IC-59308 │     482.9 │
+    │ Zieme-Romaguera               │ 2013-11-20 13:59:21 │ QS-76400 │    260.13 │
+    │ Zulauf-Will                   │ 2014-06-07 21:09:16 │ IC-59308 │    1246.8 │
+    └───────────────────────────────┴─────────────────────┴──────────┴───────────┘
+      718 rows (10 shown)       use .last to show entire result        4 columns
 
 The outer query produces one row per customer. For each customer, the lateral subquery finds the transaction with the highest sales amount. Conceptually DuckDB is doing something similar to:
 
@@ -182,27 +178,25 @@ ORDER BY c.account_name,
          p.ext_price DESC;
 ```
 
-``` {raw}
-┌───────────────────────────────┬─────────────────────┬──────────┬───────────┐
-│         account_name          │        date         │   sku    │ ext_price │
-│            varchar            │      timestamp      │ varchar  │  double   │
-├───────────────────────────────┼─────────────────────┼──────────┼───────────┤
-│ Abbott PLC                    │ 2014-03-18 16:11:54 │ IC-59308 │    755.44 │
-│ Abbott, Rogahn and Bednar     │ 2014-02-23 12:50:34 │ ZC-07383 │     615.6 │
-│ Abshire LLC                   │ 2013-12-25 01:45:45 │ RU-25060 │    720.18 │
-│ Abshire LLC                   │ 2013-10-27 09:48:10 │ GS-95639 │     90.34 │
-│ Altenwerth, Stokes and Paucek │ 2014-06-25 07:38:43 │ RU-25060 │    843.31 │
-│               ·               │          ·          │    ·     │       ·   │
-│               ·               │          ·          │    ·     │       ·   │
-│               ·               │          ·          │    ·     │       ·   │
-│ Ziemann, Reynolds and McClure │ 2013-12-19 20:21:33 │ IC-59308 │    665.35 │
-│ Zieme-Corkery                 │ 2014-04-24 18:46:04 │ IC-59308 │     482.9 │
-│ Zieme-Romaguera               │ 2013-11-20 13:59:21 │ QS-76400 │    260.13 │
-│ Zulauf-Will                   │ 2014-06-07 21:09:16 │ IC-59308 │    1246.8 │
-│ Zulauf-Will                   │ 2014-05-05 07:36:02 │ HX-24728 │     163.4 │
-└───────────────────────────────┴─────────────────────┴──────────┴───────────┘
-  991 rows (10 shown)       use .last to show entire result        4 columns
-```
+    ┌───────────────────────────────┬─────────────────────┬──────────┬───────────┐
+    │         account_name          │        date         │   sku    │ ext_price │
+    │            varchar            │      timestamp      │ varchar  │  double   │
+    ├───────────────────────────────┼─────────────────────┼──────────┼───────────┤
+    │ Abbott PLC                    │ 2014-03-18 16:11:54 │ IC-59308 │    755.44 │
+    │ Abbott, Rogahn and Bednar     │ 2014-02-23 12:50:34 │ ZC-07383 │     615.6 │
+    │ Abshire LLC                   │ 2013-12-25 01:45:45 │ RU-25060 │    720.18 │
+    │ Abshire LLC                   │ 2013-10-27 09:48:10 │ GS-95639 │     90.34 │
+    │ Altenwerth, Stokes and Paucek │ 2014-06-25 07:38:43 │ RU-25060 │    843.31 │
+    │               ·               │          ·          │    ·     │       ·   │
+    │               ·               │          ·          │    ·     │       ·   │
+    │               ·               │          ·          │    ·     │       ·   │
+    │ Ziemann, Reynolds and McClure │ 2013-12-19 20:21:33 │ IC-59308 │    665.35 │
+    │ Zieme-Corkery                 │ 2014-04-24 18:46:04 │ IC-59308 │     482.9 │
+    │ Zieme-Romaguera               │ 2013-11-20 13:59:21 │ QS-76400 │    260.13 │
+    │ Zulauf-Will                   │ 2014-06-07 21:09:16 │ IC-59308 │    1246.8 │
+    │ Zulauf-Will                   │ 2014-05-05 07:36:02 │ HX-24728 │     163.4 │
+    └───────────────────────────────┴─────────────────────┴──────────┴───────────┘
+      991 rows (10 shown)       use .last to show entire result        4 columns
 
 In the previous example the subquery returned exactly one row because of `LIMIT 1`. Now the subquery returns multiple rows because of `LIMIT 3`. This demonstrates one of the key characteristics of lateral joins:
 
@@ -244,19 +238,17 @@ ORDER BY c.category,
          p.revenue DESC;
 ```
 
-``` {raw}
-┌──────────┬──────────┬───────────────────┐
-│ category │   sku    │      revenue      │
-│ varchar  │ varchar  │      double       │
-├──────────┼──────────┼───────────────────┤
-│ Hat      │ XX-25746 │ 59384.56999999999 │
-│ Hat      │ HX-24728 │ 39909.43999999999 │
-│ Socks    │ IC-59308 │ 67312.51999999999 │
-│ Socks    │ AE-95093 │ 57146.97000000001 │
-│ Sweater  │ QS-76400 │ 69386.06999999998 │
-│ Sweater  │ RU-25060 │ 62957.69999999998 │
-└──────────┴──────────┴───────────────────┘
-```
+    ┌──────────┬──────────┬───────────────────┐
+    │ category │   sku    │      revenue      │
+    │ varchar  │ varchar  │      double       │
+    ├──────────┼──────────┼───────────────────┤
+    │ Hat      │ XX-25746 │ 59384.56999999999 │
+    │ Hat      │ HX-24728 │ 39909.43999999999 │
+    │ Socks    │ IC-59308 │ 67312.51999999999 │
+    │ Socks    │ AE-95093 │ 57146.97000000001 │
+    │ Sweater  │ QS-76400 │ 69386.06999999998 │
+    │ Sweater  │ RU-25060 │ 62957.69999999998 │
+    └──────────┴──────────┴───────────────────┘
 
 This query answers questions such as:
 
@@ -307,27 +299,25 @@ ON c.account_name = totals.account_name
 ORDER BY pct_of_revenue DESC;
 ```
 
-``` {raw}
-┌────────────────────────────────┬──────────────┬────────────────────┬────────────────┐
-│          account_name          │ largest_sale │   total_revenue    │ pct_of_revenue │
-│            varchar             │    double    │       double       │     double     │
-├────────────────────────────────┼──────────────┼────────────────────┼────────────────┤
-│ Huel Ltd                       │      1199.66 │            1199.66 │          100.0 │
-│ Stark-Swaniawski               │       131.73 │             131.73 │          100.0 │
-│ Nolan-Wolf                     │        373.5 │              373.5 │          100.0 │
-│ Daniel, Russel and Stoltenberg │        979.5 │              979.5 │          100.0 │
-│ Emard, King and Hammes         │       447.68 │             447.68 │          100.0 │
-│    ·                           │          ·   │                ·   │            ·   │
-│    ·                           │          ·   │                ·   │            ·   │
-│    ·                           │          ·   │                ·   │            ·   │
-│ Lang Ltd                       │       511.92 │ 1250.6000000000001 │          40.93 │
-│ Kuvalis-Roberts                │       1344.0 │             3296.0 │          40.78 │
-│ Herman Ltd                     │       848.55 │             2091.3 │          40.58 │
-│ VonRueden, Ritchie and Reilly  │       936.18 │            2541.64 │          36.83 │
-│ D'Amore PLC                    │      1200.32 │ 3529.4100000000003 │          34.01 │
-└────────────────────────────────┴──────────────┴────────────────────┴────────────────┘
-  718 rows (10 shown)            use .last to show entire result            4 columns
-```
+    ┌───────────────────────────────┬──────────────┬────────────────────┬────────────────┐
+    │         account_name          │ largest_sale │   total_revenue    │ pct_of_revenue │
+    │            varchar            │    double    │       double       │     double     │
+    ├───────────────────────────────┼──────────────┼────────────────────┼────────────────┤
+    │ O'Conner Inc                  │        313.2 │              313.2 │          100.0 │
+    │ Lind-Spencer                  │       193.78 │             193.78 │          100.0 │
+    │ Lowe, Hamill and Cummings     │       365.75 │             365.75 │          100.0 │
+    │ Dickens-Ebert                 │        76.16 │              76.16 │          100.0 │
+    │ Lesch-Lang                    │        654.1 │              654.1 │          100.0 │
+    │    ·                          │          ·   │                ·   │            ·   │
+    │    ·                          │          ·   │                ·   │            ·   │
+    │    ·                          │          ·   │                ·   │            ·   │
+    │ Lang Ltd                      │       511.92 │ 1250.6000000000001 │          40.93 │
+    │ Kuvalis-Roberts               │       1344.0 │             3296.0 │          40.78 │
+    │ Herman Ltd                    │       848.55 │             2091.3 │          40.58 │
+    │ VonRueden, Ritchie and Reilly │       936.18 │            2541.64 │          36.83 │
+    │ D'Amore PLC                   │      1200.32 │ 3529.4100000000003 │          34.01 │
+    └───────────────────────────────┴──────────────┴────────────────────┴────────────────┘
+      718 rows (10 shown)           use .last to show entire result            4 columns
 
 Customers with very high percentages may generate most of their revenue from a single purchase, while customers with lower percentages typically purchase more consistently over time. This example demonstrates that a lateral join can be combined with traditional aggregates to answer more sophisticated business questions.
 
@@ -338,3 +328,5 @@ A lateral join allows a subquery to reference values from the current row of an 
 The examples in this article all followed the same pattern: `FOR EACH CUSTOMER` or `FOR EACH CATEGORY` or `FOR EACH ROW`.
 
 Once you start recognizing business questions that begin this way, `LATERAL JOIN`s become much easier to identify. These types of joins can help find a customer’s largest transaction, retrieve the top-N rows within a group, or combine row-level lookups with aggregate calculations by providing a flexible way to express logic that would otherwise require much more complicated SQL.
+
+Learn more in my latest book [Effective DuckDB, on Leanpub](https://leanpub.com/effective-duckdb).
