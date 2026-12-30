@@ -80,10 +80,10 @@ The Titanic dataset seen as an insurer would see it: a GLM rating table, a decis
 
 [All posts →](blog/index.llms.md)
 
+- [2026-12-30 Understanding all and any in duckdb Compare one value against many](blog/all-and-any-in-duckdb/index.llms.md)
 - [2026-12-10 Understanding lateral joins in duckdb ](blog/lateral-joins-in-duckdb/index.llms.md)
 - [2026-12-05 Lag and lead in duckdb ](blog/lag-and-lead-in-duckdb/index.llms.md)
 - [2026-12-03 Use named windows in duckdb to simplify business questions ](blog/named-windows-duckdb/index.llms.md)
-- [2026-11-28 Fun with grouping sets and rollup in duckdb ](blog/grouping-sets-and-rollup/index.llms.md)
 
 ## Have a data problem worth solving?
 

@@ -10,7 +10,972 @@
 <atom:link href="https://www.conterval.com/blog/index.xml" rel="self" type="application/rss+xml"/>
 <description>Thoughts and practical notes on data and AI.</description>
 <generator>quarto-1.11.9</generator>
-<lastBuildDate>Thu, 10 Dec 2026 06:00:00 GMT</lastBuildDate>
+<lastBuildDate>Wed, 30 Dec 2026 06:00:00 GMT</lastBuildDate>
+<item>
+  <title>Understanding all and any in duckdb</title>
+  <dc:creator>Joram Mutenge</dc:creator>
+  <link>https://www.conterval.com/blog/all-and-any-in-duckdb/</link>
+  <description><![CDATA[ 
+
+
+
+
+
+<p>Comparing one value to another value in SQL is easy. You use an operator like <code>=</code> or <code>&gt;</code> and move on. But some business questions require comparing one value to a whole list of values. Did this product outsell every hat in the store? Did it outsell at least one of them? That’s what <code>ALL</code> and <code>ANY</code> are for. In this article, I’ll explain how they work, and I’ll point out two situations where they can give you a surprising answer.</p>
+<section id="the-dataset" class="level2">
+<h2 data-anchor-id="the-dataset">The dataset</h2>
+<p>I’ll use the <a href="https://github.com/jorammutenge/learn-rust/blob/main/sample_sales.csv">clothing store sales dataset</a> to answer some business questions. Let me load the data into a table called <em>sales</em>.</p>
+<div id="2adda557" class="cell" data-execution_count="1">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb1-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">CREATE</span> TEMP <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TABLE</span> sales <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> (</span>
+<span id="cb1-2">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> EXCLUDE(<span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">"Account Number"</span>)</span>
+<span id="cb1-3">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> read_csv_auto(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'https://raw.githubusercontent.com/jorammutenge/learn-rust/refs/heads/main/sample_sales.csv'</span>)</span>
+<span id="cb1-4">);</span></code></pre></div></div>
+</div>
+<p>I’ll rename some columns to remove spaces in their names.</p>
+<div id="4fbc2c9f" class="cell" data-execution_count="2">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb2-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ALTER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TABLE</span> sales <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">RENAME</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">COLUMN</span> <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">"Account Name"</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TO</span> account_name;</span>
+<span id="cb2-2"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ALTER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TABLE</span> sales <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">RENAME</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">COLUMN</span> <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">"unit price"</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TO</span> unit_price;</span>
+<span id="cb2-3"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ALTER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TABLE</span> sales <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">RENAME</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">COLUMN</span> <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">"ext price"</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TO</span> ext_price;</span></code></pre></div></div>
+</div>
+<p>Several of my questions are about how many units each product sold, so I’ll also create a small table called <em>sku_units</em>.</p>
+<div id="0b902e39" class="cell" data-execution_count="3">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb3-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">CREATE</span> TEMP <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TABLE</span> sku_units <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> (</span>
+<span id="cb3-2">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb3-3">        <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>,</span>
+<span id="cb3-4">        sku,</span>
+<span id="cb3-5">        <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(quantity) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> units_sold</span>
+<span id="cb3-6">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb3-7">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">GROUP</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>, sku</span>
+<span id="cb3-8">);</span></code></pre></div></div>
+</div>
+<p>Let’s display it.</p>
+<div id="41d600e0" class="cell" data-execution_count="4">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb4-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sku_units</span>
+<span id="cb4-2"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>, units_sold;</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>┌──────────┬──────────┬────────────┐
+│ category │   sku    │ units_sold │
+│ varchar  │ varchar  │   int128   │
+├──────────┼──────────┼────────────┤
+│ Hat      │ HX-24728 │        756 │
+│ Hat      │ XX-25746 │       1133 │
+│ Socks    │ GS-95639 │        823 │
+│ Socks    │ AE-95093 │       1062 │
+│ Socks    │ IC-59308 │       1240 │
+│ Sweater  │ FT-50146 │        995 │
+│ Sweater  │ LK-02338 │       1036 │
+│ Sweater  │ ZC-07383 │       1144 │
+│ Sweater  │ RU-25060 │       1167 │
+│ Sweater  │ QS-76400 │       1209 │
+└──────────┴──────────┴────────────┘
+  10 rows                3 columns</code></pre>
+</div>
+</div>
+<p>The store sells ten products, and two of them are hats. One hat sold 756 units and the other sold 1,133. Keep those two numbers in mind because I’ll compare the other products against them.</p>
+</section>
+<section id="why-a-regular-comparison-fails" class="level2">
+<h2 data-anchor-id="why-a-regular-comparison-fails">Why a regular comparison fails</h2>
+<p>Suppose I want to find the products that outsold the hats. My first instinct is to put the hats in a subquery and use <code>&gt;</code>. The query below fails to execute.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb6-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span></span>
+<span id="cb6-2"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sku_units</span>
+<span id="cb6-3"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> units_sold <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&gt;</span> (</span>
+<span id="cb6-4">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> units_sold</span>
+<span id="cb6-5">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sku_units</span>
+<span id="cb6-6">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'Hat'</span></span>
+<span id="cb6-7">);</span></code></pre></div></div>
+<pre class="{txt}"><code>Invalid Input Error:
+More than one row returned by a subquery used as an expression - scalar
+subqueries can only return a single row.</code></pre>
+<p>The subquery returns two values, 756 and 1,133, and DuckDB doesn’t know which one I want to compare against. To be fair, my question wasn’t clear either. Did I mean products that outsold <em>at least one</em> hat, or products that outsold <em>both</em> hats? <code>ANY</code> and <code>ALL</code> force me to choose.</p>
+<p>The syntax is the same for both:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb8-1">expression <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">operator</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ANY</span> (subquery)</span>
+<span id="cb8-2">expression <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">operator</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ALL</span> (subquery)</span></code></pre></div></div>
+<p>The operator can be any of the usual comparison operators: <code>=</code>, <code>&lt;&gt;</code>, <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, or <code>&gt;=</code>.</p>
+</section>
+<section id="any" class="level2">
+<h2 data-anchor-id="any">ANY</h2>
+<p><code>ANY</code> is true when the comparison holds for at least one value returned by the subquery. A business question I can answer is: Which products outsold at least one hat?</p>
+<div id="b51e7cea" class="cell" data-execution_count="5">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb9-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span></span>
+<span id="cb9-2"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sku_units</span>
+<span id="cb9-3"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&lt;&gt;</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'Hat'</span></span>
+<span id="cb9-4">  <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AND</span> units_sold <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&gt;</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ANY</span> (</span>
+<span id="cb9-5">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> units_sold</span>
+<span id="cb9-6">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sku_units</span>
+<span id="cb9-7">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'Hat'</span></span>
+<span id="cb9-8">)</span>
+<span id="cb9-9"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> units_sold <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">DESC</span>;</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>┌──────────┬──────────┬────────────┐
+│ category │   sku    │ units_sold │
+│ varchar  │ varchar  │   int128   │
+├──────────┼──────────┼────────────┤
+│ Socks    │ IC-59308 │       1240 │
+│ Sweater  │ QS-76400 │       1209 │
+│ Sweater  │ RU-25060 │       1167 │
+│ Sweater  │ ZC-07383 │       1144 │
+│ Socks    │ AE-95093 │       1062 │
+│ Sweater  │ LK-02338 │       1036 │
+│ Sweater  │ FT-50146 │        995 │
+│ Socks    │ GS-95639 │        823 │
+└──────────┴──────────┴────────────┘</code></pre>
+</div>
+</div>
+<p>All eight products that aren’t hats made the list. To qualify, a product only had to beat the weaker hat, which sold 756 units. Even the socks at the bottom, with 823 units, clear that bar.</p>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Tip
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>You may come across <code>SOME</code> in other people’s queries. It means exactly the same thing as <code>ANY</code>.</p>
+</div>
+</div>
+</section>
+<section id="all" class="level2">
+<h2 data-anchor-id="all">ALL</h2>
+<p><code>ALL</code> is true only when the comparison holds for every value returned by the subquery. I’ll change one word in the previous query to answer a stricter question: Which products outsold every hat?</p>
+<div id="a6ef4803" class="cell" data-execution_count="6">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb11-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span></span>
+<span id="cb11-2"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sku_units</span>
+<span id="cb11-3"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&lt;&gt;</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'Hat'</span></span>
+<span id="cb11-4">  <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AND</span> units_sold <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&gt;</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ALL</span> (</span>
+<span id="cb11-5">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> units_sold</span>
+<span id="cb11-6">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sku_units</span>
+<span id="cb11-7">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'Hat'</span></span>
+<span id="cb11-8">)</span>
+<span id="cb11-9"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> units_sold <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">DESC</span>;</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>┌──────────┬──────────┬────────────┐
+│ category │   sku    │ units_sold │
+│ varchar  │ varchar  │   int128   │
+├──────────┼──────────┼────────────┤
+│ Socks    │ IC-59308 │       1240 │
+│ Sweater  │ QS-76400 │       1209 │
+│ Sweater  │ RU-25060 │       1167 │
+│ Sweater  │ ZC-07383 │       1144 │
+└──────────┴──────────┴────────────┘</code></pre>
+</div>
+</div>
+<p>Now only four products remain. Each one had to beat both hats, which means selling more than 1,133 units.</p>
+<p><code>ALL</code> also works in a <code>HAVING</code> clause. Here’s a business question your boss is likely to ask: Which category generated the most revenue?</p>
+<div id="f2d7c7ac" class="cell" data-execution_count="7">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb13-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb13-2">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>,</span>
+<span id="cb13-3">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">ROUND</span>(<span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(ext_price), <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> revenue</span>
+<span id="cb13-4"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb13-5"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">GROUP</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span></span>
+<span id="cb13-6"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">HAVING</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(ext_price) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&gt;=</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ALL</span> (</span>
+<span id="cb13-7">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(ext_price)</span>
+<span id="cb13-8">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb13-9">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">GROUP</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span></span>
+<span id="cb13-10">);</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>┌──────────┬──────────┐
+│ category │ revenue  │
+│ varchar  │  double  │
+├──────────┼──────────┤
+│ Sweater  │ 301716.0 │
+└──────────┴──────────┘</code></pre>
+</div>
+</div>
+<p>I used <code>&gt;=</code> instead of <code>&gt;</code> because the subquery includes the winning category itself. No category can have more revenue than itself, so <code>&gt;</code> would return nothing. Another benefit of this approach is that, if two categories tied for first place, both would be returned. <code>ORDER BY</code> with <code>LIMIT 1</code> would show only one of them.</p>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Note
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Don’t confuse this <code>ALL</code> with the one in <code>GROUP BY ALL</code> or <code>ORDER BY ALL</code>. In those clauses, <code>ALL</code> is shorthand for a list of columns. It doesn’t compare anything.</p>
+</div>
+</div>
+</section>
+<section id="the-connection-to-in-and-not-in" class="level2">
+<h2 data-anchor-id="the-connection-to-in-and-not-in">The connection to IN and NOT IN</h2>
+<p>You’ve probably used <code>ANY</code> and <code>ALL</code> without knowing it:</p>
+<ul>
+<li><code>= ANY</code> is the same as <code>IN</code></li>
+<li><code>&lt;&gt; ALL</code> is the same as <code>NOT IN</code></li>
+</ul>
+<p>Let me use <code>= ANY</code> to answer this business question: What are the five most recent orders for our two best-selling products?</p>
+<div id="86ab0d4c" class="cell" data-execution_count="8">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb15" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb15-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb15-2">    <span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">date</span>,</span>
+<span id="cb15-3">    account_name,</span>
+<span id="cb15-4">    sku,</span>
+<span id="cb15-5">    quantity</span>
+<span id="cb15-6"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb15-7"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> sku <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ANY</span> (</span>
+<span id="cb15-8">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> sku</span>
+<span id="cb15-9">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sku_units</span>
+<span id="cb15-10">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> units_sold <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">DESC</span></span>
+<span id="cb15-11">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">LIMIT</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span></span>
+<span id="cb15-12">)</span>
+<span id="cb15-13"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">date</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">DESC</span></span>
+<span id="cb15-14"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">LIMIT</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">5</span>;</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>┌─────────────────────┬─────────────────────────────────┬──────────┬──────────┐
+│        date         │          account_name           │   sku    │ quantity │
+│      timestamp      │             varchar             │ varchar  │  int64   │
+├─────────────────────┼─────────────────────────────────┼──────────┼──────────┤
+│ 2014-09-28 16:01:29 │ Spinka, Nienow and Christiansen │ QS-76400 │       11 │
+│ 2014-09-27 08:04:37 │ Rice, Ratke and Dietrich        │ QS-76400 │       19 │
+│ 2014-09-26 00:48:56 │ O'Kon, Braun and Corkery        │ QS-76400 │        5 │
+│ 2014-09-23 18:38:34 │ Heaney-Hilll                    │ IC-59308 │        8 │
+│ 2014-09-18 00:27:43 │ Maggio Inc                      │ IC-59308 │        4 │
+└─────────────────────┴─────────────────────────────────┴──────────┴──────────┘</code></pre>
+</div>
+</div>
+<p>And here’s <code>&lt;&gt; ALL</code> answering another one: Which customers with at least three orders have never bought a sweater?</p>
+<div id="1e9f63c3" class="cell" data-execution_count="9">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb17" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb17-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb17-2">    account_name,</span>
+<span id="cb17-3">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">COUNT</span>(<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> orders</span>
+<span id="cb17-4"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb17-5"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> account_name <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&lt;&gt;</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ALL</span> (</span>
+<span id="cb17-6">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> account_name</span>
+<span id="cb17-7">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb17-8">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'Sweater'</span></span>
+<span id="cb17-9">)</span>
+<span id="cb17-10"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">GROUP</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> account_name</span>
+<span id="cb17-11"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">HAVING</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">COUNT</span>(<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span>) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&gt;=</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span></span>
+<span id="cb17-12"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> account_name;</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>┌───────────────────────────────┬────────┐
+│         account_name          │ orders │
+│            varchar            │ int64  │
+├───────────────────────────────┼────────┤
+│ Nader Group                   │      3 │
+│ Price Group                   │      3 │
+│ VonRueden, Ritchie and Reilly │      3 │
+└───────────────────────────────┴────────┘</code></pre>
+</div>
+</div>
+<p>Sweaters are the store’s biggest category, so these three customers are good candidates for a sweater promotion.</p>
+<p>In practice, I’d write <code>IN</code> and <code>NOT IN</code> for these two queries because more people recognize them. <code>ANY</code> and <code>ALL</code> earn their place when you need operators like <code>&gt;</code> and <code>&lt;</code>, which <code>IN</code> can’t handle.</p>
+<div class="callout callout-style-default callout-warning callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Warning
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>The opposite of <code>= ANY</code> is <code>&lt;&gt; ALL</code>, not <code>&lt;&gt; ANY</code>. The condition <code>sku &lt;&gt; ANY (...)</code> asks whether the SKU differs from at least one value in the list. If the list has two different SKUs, that’s true for every product, so nothing gets filtered out.</p>
+</div>
+</div>
+</section>
+<section id="using-all-in-a-correlated-subquery" class="level2">
+<h2 data-anchor-id="using-all-in-a-correlated-subquery">Using ALL in a correlated subquery</h2>
+<p>So far, every subquery could run on its own. <code>ANY</code> and <code>ALL</code> also work with <a href="../../blog/subqueries-in-duckdb/index.html">correlated subqueries</a>, where the inner query refers to a column from the outer query. This lets me answer a business question like: Which customers with at least three orders spent more than $500 on every single order?</p>
+<div id="4ee44f77" class="cell" data-execution_count="10">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb19" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb19-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb19-2">    account_name,</span>
+<span id="cb19-3">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">COUNT</span>(<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> orders,</span>
+<span id="cb19-4">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">MIN</span>(ext_price) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> smallest_order</span>
+<span id="cb19-5"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales s1</span>
+<span id="cb19-6"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">500</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&lt;</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ALL</span> (</span>
+<span id="cb19-7">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> s2.ext_price</span>
+<span id="cb19-8">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales s2</span>
+<span id="cb19-9">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> s2.account_name <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> s1.account_name</span>
+<span id="cb19-10">)</span>
+<span id="cb19-11"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">GROUP</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> account_name</span>
+<span id="cb19-12"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">HAVING</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">COUNT</span>(<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span>) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&gt;=</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span></span>
+<span id="cb19-13"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> smallest_order <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">DESC</span>;</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>┌───────────────────────────────┬────────┬────────────────┐
+│         account_name          │ orders │ smallest_order │
+│            varchar            │ int64  │     double     │
+├───────────────────────────────┼────────┼────────────────┤
+│ Wilderman Group               │      3 │         825.12 │
+│ Hilll, Schultz and Braun      │      3 │          749.2 │
+│ VonRueden, Ritchie and Reilly │      3 │         706.72 │
+└───────────────────────────────┴────────┴────────────────┘</code></pre>
+</div>
+</div>
+<p>For each customer, the subquery collects all their order amounts, and <code>ALL</code> checks that 500 is less than every one of them. The <em>smallest_order</em> column confirms the result. Even the smallest order from each of these customers is well above $500.</p>
+</section>
+<section id="two-surprises-to-watch-for" class="level2">
+<h2 data-anchor-id="two-surprises-to-watch-for">Two surprises to watch for</h2>
+<section id="an-empty-subquery" class="level3">
+<h3 data-anchor-id="an-empty-subquery">An empty subquery</h3>
+<p>What happens when the subquery returns no rows? This store doesn’t sell shoes, so let me count the orders that were larger than every shoe order.</p>
+<div id="231c373f" class="cell" data-execution_count="11">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb21" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb21-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">COUNT</span>(<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> orders</span>
+<span id="cb21-2"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb21-3"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> ext_price <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&gt;</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ALL</span> (</span>
+<span id="cb21-4">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> ext_price</span>
+<span id="cb21-5">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb21-6">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'Shoes'</span></span>
+<span id="cb21-7">);</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>┌────────┐
+│ orders │
+│ int64  │
+├────────┤
+│   1000 │
+└────────┘</code></pre>
+</div>
+</div>
+<p>I got all 1,000 orders. That looks wrong, but it’s logical. There isn’t a single shoe order that breaks the condition, so <code>ALL</code> is true. <code>ANY</code> does the reverse. With no rows, there’s nothing to match, so it’s false and the count would be zero.</p>
+<p>This matters because a misspelled category name won’t raise an error. It will quietly return every row in your table.</p>
+</section>
+<section id="null-values" class="level3">
+<h3 data-anchor-id="null-values">Null values</h3>
+<p>The second surprise is null values. I’ll compare the number 5 with a short list to show what happens. In DuckDB, <code>ANY</code> and <code>ALL</code> accept a list as well as a subquery.</p>
+<div id="812a1059" class="cell" data-execution_count="12">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb23" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb23-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb23-2">    <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">5</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&gt;</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ALL</span> ([<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>]) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> all_without_null,</span>
+<span id="cb23-3">    <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">5</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&gt;</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ALL</span> ([<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>, <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">NULL</span>]) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> all_with_null,</span>
+<span id="cb23-4">    <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">5</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&gt;</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ANY</span> ([<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>, <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">NULL</span>]) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> any_with_null;</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>┌──────────────────┬───────────────┬───────────────┐
+│ all_without_null │ all_with_null │ any_with_null │
+│     boolean      │    boolean    │    boolean    │
+├──────────────────┼───────────────┼───────────────┤
+│ true             │ NULL          │ true          │
+└──────────────────┴───────────────┴───────────────┘</code></pre>
+</div>
+</div>
+<p>The number 5 is greater than 1 and 2, but DuckDB can’t tell whether it’s greater than an unknown value. It therefore can’t confirm that the comparison holds for <em>every</em> value, and <code>ALL</code> returns NULL. In a <code>WHERE</code> clause, NULL is treated like false, so the row disappears. <code>ANY</code> isn’t affected here because it only needs one match, and it already found one.</p>
+<p>The fix is to add <code>WHERE column IS NOT NULL</code> inside the subquery.</p>
+</section>
+</section>
+<section id="what-about-min-and-max" class="level2">
+<h2 data-anchor-id="what-about-min-and-max">What about MIN and MAX?</h2>
+<p>You may have noticed that beating every hat is the same as beating the best-selling hat. That’s why many of these comparisons can be rewritten with <code>MIN</code> or <code>MAX</code>:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th style="text-align: left;">Condition</th>
+<th style="text-align: left;">Similar to</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>&gt; ALL (...)</code></td>
+<td style="text-align: left;">greater than the <code>MAX</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>&gt; ANY (...)</code></td>
+<td style="text-align: left;">greater than the <code>MIN</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>&lt; ALL (...)</code></td>
+<td style="text-align: left;">less than the <code>MIN</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>&lt; ANY (...)</code></td>
+<td style="text-align: left;">less than the <code>MAX</code></td>
+</tr>
+</tbody>
+</table>
+<p>I say “similar” because they differ in the two situations I just covered. <code>MIN</code> and <code>MAX</code> ignore null values, and they return NULL when there are no rows. For example, replacing <code>&gt; ALL</code> with <code>MAX</code> in the shoes query would give a count of zero instead of 1,000.</p>
+<p>Use whichever version makes the business question easier to read.</p>
+</section>
+<section id="what-to-remember" class="level2">
+<h2 data-anchor-id="what-to-remember">What to remember</h2>
+<p><code>ANY</code> and <code>ALL</code> let you compare one value against many. <code>ANY</code> needs the comparison to be true for at least one value, while <code>ALL</code> needs it to be true for every value.</p>
+<p>When you’re unsure which one to use, say the business question out loud. If it contains “at least one”, you want <code>ANY</code>. If it contains “every”, you want <code>ALL</code>. And before you trust the result of an <code>ALL</code> query, check that the subquery returns rows and that none of them are null.</p>
+<p>Learn more ways to answer business questions with SQL in my book <a href="https://leanpub.com/effective-duckdb">Effective DuckDB, on Leanpub</a>.</p>
+
+
+</section>
+
+ ]]></description>
+  <category>sql</category>
+  <category>data analysis</category>
+  <guid>https://www.conterval.com/blog/all-and-any-in-duckdb/</guid>
+  <pubDate>Wed, 30 Dec 2026 06:00:00 GMT</pubDate>
+</item>
 <item>
   <title>Understanding lateral joins in duckdb</title>
   <dc:creator>Joram Mutenge</dc:creator>
@@ -18262,119 +19227,6 @@ font-style: inherit;">1</span>)</span></code></pre></div></div>
   <category>100DaysOfPolars</category>
   <guid>https://www.conterval.com/blog/json-to-tabular-data/</guid>
   <pubDate>Mon, 22 Dec 2025 06:00:00 GMT</pubDate>
-</item>
-<item>
-  <title>Count the occurrence of some text in a string in polars</title>
-  <dc:creator>Joram Mutenge</dc:creator>
-  <link>https://www.conterval.com/blog/count-occurrence-of-text-in-polars/</link>
-  <description><![CDATA[ 
-
-
-
-
-
-<p>You have a table of passwords and, for some reason, you want to count the number of digits in each password. This is possible using Polars. Below is a dataframe of passwords.</p>
-<div id="04aafd91" class="cell" data-execution_count="1">
-<div class="cell-output cell-output-display" data-execution_count="1">
-<div><style>
-.dataframe > thead > tr,
-.dataframe > tbody > tr {
-  text-align: right;
-  white-space: pre-wrap;
-}
-</style>
-<small>shape: (3, 1)</small>
-<table class="dataframe caption-top table table-sm table-striped small" data-border="1">
-<thead>
-<tr class="header">
-<th data-quarto-table-cell-role="th">Password</th>
-</tr>
-<tr class="even">
-<td>str</td>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>"marm1te"</td>
-</tr>
-<tr class="even">
-<td>"jam543"</td>
-</tr>
-<tr class="odd">
-<td>"p3anutButt3r"</td>
-</tr>
-</tbody>
-</table>
-</div>
-</div>
-</div>
-<section id="count-number-of-digits-in-each-password" class="level2">
-<h2 data-anchor-id="count-number-of-digits-in-each-password">Count number of digits in each password</h2>
-<p>You can count the number of digits in each password using the function <code>count_matches</code> like this:</p>
-<div id="12e2cfe0" class="cell" data-execution_count="2">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1">(df</span>
-<span id="cb1-2"> .with_columns(pl.col(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">'Password'</span>).<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">str</span>.count_matches(<span class="vs" style="color: #20794D;
-background-color: null;
-font-style: inherit;">r'</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">\d</span><span class="vs" style="color: #20794D;
-background-color: null;
-font-style: inherit;">'</span>)</span>
-<span id="cb1-3">               .alias(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">'Num_of_Digits'</span>))</span>
-<span id="cb1-4"> )</span></code></pre></div></div>
-<div class="cell-output cell-output-display" data-execution_count="2">
-<div><style>
-.dataframe > thead > tr,
-.dataframe > tbody > tr {
-  text-align: right;
-  white-space: pre-wrap;
-}
-</style>
-<small>shape: (3, 2)</small>
-<table class="dataframe caption-top table table-sm table-striped small" data-border="1">
-<thead>
-<tr class="header">
-<th data-quarto-table-cell-role="th">Password</th>
-<th data-quarto-table-cell-role="th">Num_of_Digits</th>
-</tr>
-<tr class="even">
-<td>str</td>
-<td>u32</td>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>"marm1te"</td>
-<td>1</td>
-</tr>
-<tr class="even">
-<td>"jam543"</td>
-<td>3</td>
-</tr>
-<tr class="odd">
-<td>"p3anutButt3r"</td>
-<td>2</td>
-</tr>
-</tbody>
-</table>
-</div>
-</div>
-</div>
-<p>Discover even more ways to use Polars in my <a href="https://www.udemy.com/course/analyzing-data-with-polars-in-python/">Polars course</a>.</p>
-
-
-</section>
-
- ]]></description>
-  <category>100DaysOfPolars</category>
-  <guid>https://www.conterval.com/blog/count-occurrence-of-text-in-polars/</guid>
-  <pubDate>Sun, 21 Dec 2025 06:00:00 GMT</pubDate>
 </item>
 </channel>
 </rss>

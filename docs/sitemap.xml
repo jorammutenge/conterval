@@ -174,7 +174,7 @@
   </url>
   <url>
     <loc>https://www.conterval.com/blog/duckdb-group-by-with-null/index.html</loc>
-    <lastmod>2026-12-29T05:10:50.994Z</lastmod>
+    <lastmod>2026-12-29T05:13:48.051Z</lastmod>
   </url>
   <url>
     <loc>https://www.conterval.com/blog/delete-record-in-polars/index.html</loc>
@@ -723,5 +723,9 @@
   <url>
     <loc>https://www.conterval.com/portfolio/ai-warning-youtube-comments/index.html</loc>
     <lastmod>2026-12-21T00:55:48.434Z</lastmod>
+  </url>
+  <url>
+    <loc>https://www.conterval.com/blog/all-and-any-in-duckdb/index.html</loc>
+    <lastmod>2026-12-30T06:17:52.681Z</lastmod>
   </url>
 </urlset>

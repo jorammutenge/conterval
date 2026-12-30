@@ -2,6 +2,12 @@
 
 Thoughts and practical notes on data and AI.
 
+### [Understanding all and any in duckdb](../blog/all-and-any-in-duckdb/index.llms.md)
+
+[Compare one value against many](../blog/all-and-any-in-duckdb/index.llms.md)
+
+2026-12-30
+
 ### [Understanding lateral joins in duckdb](../blog/lateral-joins-in-duckdb/index.llms.md)
 
 2026-12-10

@@ -586,5 +586,8 @@
   },
   "portfolio/ai-warning-youtube-comments/index.qmd": {
     "index.html": "c388f159"
+  },
+  "blog/all-and-any-in-duckdb/index.qmd": {
+    "index.html": "00516ed8"
   }
 }

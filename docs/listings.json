@@ -11,6 +11,7 @@
   {
     "listing": "/blog/index.html",
     "items": [
+      "/blog/all-and-any-in-duckdb/index.html",
       "/blog/lateral-joins-in-duckdb/index.html",
       "/blog/lag-and-lead-in-duckdb/index.html",
       "/blog/named-windows-duckdb/index.html",
@@ -181,6 +182,7 @@
   {
     "listing": "/index.html",
     "items": [
+      "/blog/all-and-any-in-duckdb/index.html",
       "/blog/lateral-joins-in-duckdb/index.html",
       "/blog/lag-and-lead-in-duckdb/index.html",
       "/blog/named-windows-duckdb/index.html",
