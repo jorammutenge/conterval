@@ -589,5 +589,8 @@
   },
   "blog/all-and-any-in-duckdb/index.qmd": {
     "index.html": "00516ed8"
+  },
+  "blog/macros-in-duckdb/index.qmd": {
+    "index.html": "c5ecb8a0"
   }
 }

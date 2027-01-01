@@ -1,16 +1,8 @@
 [
   {
-    "listing": "/portfolio/index.html",
-    "items": [
-      "/portfolio/ai-warning-youtube-comments/index.html",
-      "/portfolio/bank-risk-treasury/index.html",
-      "/portfolio/titanic-life-insurance/index.html",
-      "/portfolio/tsa-passenger-demand/index.html"
-    ]
-  },
-  {
     "listing": "/blog/index.html",
     "items": [
+      "/blog/macros-in-duckdb/index.html",
       "/blog/all-and-any-in-duckdb/index.html",
       "/blog/lateral-joins-in-duckdb/index.html",
       "/blog/lag-and-lead-in-duckdb/index.html",
@@ -182,6 +174,7 @@
   {
     "listing": "/index.html",
     "items": [
+      "/blog/macros-in-duckdb/index.html",
       "/blog/all-and-any-in-duckdb/index.html",
       "/blog/lateral-joins-in-duckdb/index.html",
       "/blog/lag-and-lead-in-duckdb/index.html",
@@ -348,6 +341,15 @@
       "/blog/read-directly-from-html-with-polars/index.html",
       "/blog/my-submission-to-the-posit-table-contest/index.html",
       "/blog/create-dataframe-from-clipboard-content/index.html",
+      "/portfolio/ai-warning-youtube-comments/index.html",
+      "/portfolio/bank-risk-treasury/index.html",
+      "/portfolio/titanic-life-insurance/index.html",
+      "/portfolio/tsa-passenger-demand/index.html"
+    ]
+  },
+  {
+    "listing": "/portfolio/index.html",
+    "items": [
       "/portfolio/ai-warning-youtube-comments/index.html",
       "/portfolio/bank-risk-treasury/index.html",
       "/portfolio/titanic-life-insurance/index.html",

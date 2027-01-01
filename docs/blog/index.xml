@@ -10,7 +10,1150 @@
 <atom:link href="https://www.conterval.com/blog/index.xml" rel="self" type="application/rss+xml"/>
 <description>Thoughts and practical notes on data and AI.</description>
 <generator>quarto-1.11.9</generator>
-<lastBuildDate>Wed, 30 Dec 2026 06:00:00 GMT</lastBuildDate>
+<lastBuildDate>Thu, 31 Dec 2026 06:00:00 GMT</lastBuildDate>
+<item>
+  <title>Macros in duckdb</title>
+  <dc:creator>Joram Mutenge</dc:creator>
+  <link>https://www.conterval.com/blog/macros-in-duckdb/</link>
+  <description><![CDATA[ 
+
+
+
+
+
+<p>Some business questions come back every week with one small change. Who are our top customers for hats? What about sweaters? You could copy the old query and edit the category, but soon you’ll have ten versions of the same query to maintain. A macro lets you save the query under a name and pass in the part that changes. In this article, I’ll explain the two types of macros in DuckDB, and I’ll point out a naming mistake that can give you a wrong answer without raising an error.</p>
+<section id="think-of-stored-procedures" class="level2">
+<h2 data-anchor-id="think-of-stored-procedures">Think of stored procedures</h2>
+<p>If you’ve used a database like SQL Server, you’ve probably met stored procedures. You save some SQL in the database, give it a name, and run it whenever you need it. Here’s what one looks like in SQL Server:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb1-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">CREATE</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">PROCEDURE</span> top_customers @cat <span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">VARCHAR</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">20</span>)</span>
+<span id="cb1-2"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span></span>
+<span id="cb1-3"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> TOP <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">5</span> account_name, <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(ext_price) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> revenue</span>
+<span id="cb1-4"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb1-5"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> @cat</span>
+<span id="cb1-6"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">GROUP</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> account_name</span>
+<span id="cb1-7"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> revenue <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">DESC</span>;</span>
+<span id="cb1-8"></span>
+<span id="cb1-9"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">EXEC</span> top_customers @cat <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'Hat'</span>;</span></code></pre></div></div>
+<p>At present, DuckDB doesn’t have stored procedures. Macros are the closest thing to them. They also have a name, accept parameters, and keep your logic in one place. They can’t do everything a stored procedure can, and I’ll cover the differences later in the article.</p>
+</section>
+<section id="the-dataset" class="level2">
+<h2 data-anchor-id="the-dataset">The dataset</h2>
+<p>I’ll use the <a href="https://github.com/jorammutenge/learn-rust/blob/main/sample_sales.csv">clothing store sales dataset</a> to answer some business questions. Let me load the data into a table called <em>sales</em>.</p>
+<div id="84d25ec4" class="cell" data-execution_count="1">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb2-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">CREATE</span> TEMP <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TABLE</span> sales <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> (</span>
+<span id="cb2-2">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> EXCLUDE(<span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">"Account Number"</span>)</span>
+<span id="cb2-3">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> read_csv_auto(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'https://raw.githubusercontent.com/jorammutenge/learn-rust/refs/heads/main/sample_sales.csv'</span>)</span>
+<span id="cb2-4">);</span></code></pre></div></div>
+</div>
+<p>I’ll rename some columns to remove spaces in their names.</p>
+<div id="cf72ff0b" class="cell" data-execution_count="2">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb3-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ALTER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TABLE</span> sales <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">RENAME</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">COLUMN</span> <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">"Account Name"</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TO</span> account_name;</span>
+<span id="cb3-2"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ALTER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TABLE</span> sales <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">RENAME</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">COLUMN</span> <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">"unit price"</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TO</span> unit_price;</span>
+<span id="cb3-3"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ALTER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TABLE</span> sales <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">RENAME</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">COLUMN</span> <span class="ot" style="color: #003B4F;
+background-color: null;
+font-style: inherit;">"ext price"</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TO</span> ext_price;</span></code></pre></div></div>
+</div>
+<p>Let’s display the data.</p>
+<div id="e50a7e86" class="cell" data-execution_count="3">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb4-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales;</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>┌────────────────────────────┬──────────┬──────────┬──────────┬────────────┬───────────┬─────────────────────┐
+│        account_name        │   sku    │ category │ quantity │ unit_price │ ext_price │        date         │
+│          varchar           │ varchar  │ varchar  │  int64   │   double   │  double   │      timestamp      │
+├────────────────────────────┼──────────┼──────────┼──────────┼────────────┼───────────┼─────────────────────┤
+│ Fritsch-Glover             │ HX-24728 │ Hat      │        1 │      98.98 │     98.98 │ 2014-09-28 11:56:02 │
+│ O'Conner Inc               │ LK-02338 │ Sweater  │        9 │       34.8 │     313.2 │ 2014-04-24 16:51:22 │
+│ Beatty and Sons            │ ZC-07383 │ Sweater  │       12 │      60.24 │    722.88 │ 2014-09-17 17:26:22 │
+│ Gleason, Bogisich and Fra… │ QS-76400 │ Sweater  │        5 │      15.25 │     76.25 │ 2014-01-30 07:34:02 │
+│ Morissette-Heathcote       │ RU-25060 │ Sweater  │       19 │      51.83 │    984.77 │ 2014-08-24 06:18:12 │
+│        ·                   │    ·     │    ·     │        · │        ·   │       ·   │          ·          │
+│        ·                   │    ·     │    ·     │        · │        ·   │       ·   │          ·          │
+│        ·                   │    ·     │    ·     │        · │        ·   │       ·   │          ·          │
+│ Brekke and Sons            │ FT-50146 │ Sweater  │        2 │      46.48 │     92.96 │ 2014-08-10 16:20:32 │
+│ Lang-Wunsch                │ IC-59308 │ Socks    │       19 │      29.25 │    555.75 │ 2013-11-20 13:32:45 │
+│ Bogisich and Sons          │ IC-59308 │ Socks    │       18 │      54.79 │    986.22 │ 2014-03-10 08:11:59 │
+│ Kutch, Cormier and Harber  │ RU-25060 │ Sweater  │       15 │      62.53 │    937.95 │ 2014-04-11 02:50:03 │
+│ Roberts, Volkman and Batz  │ LK-02338 │ Sweater  │       11 │       86.4 │     950.4 │ 2014-02-14 20:10:42 │
+└────────────────────────────┴──────────┴──────────┴──────────┴────────────┴───────────┴─────────────────────┘
+  1000 rows (10 shown)                       use .last to show entire result                       7 columns</code></pre>
+</div>
+</div>
+</section>
+<section id="scalar-macros" class="level2">
+<h2 data-anchor-id="scalar-macros">Scalar macros</h2>
+<p>A scalar macro returns a single value, so you use it the same way you’d use a built-in function like <code>ROUND</code>. The syntax is:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb6-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">CREATE</span> MACRO macro_name(parameter1, parameter2) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> expression;</span></code></pre></div></div>
+<p>Percentages are a good first example because the formula is short, but it’s easy to mistype. I’ll create a macro called <em>pct_of</em>.</p>
+<div id="c16eefc8" class="cell" data-execution_count="4">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb7-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">CREATE</span> MACRO pct_of(part, whole) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span></span>
+<span id="cb7-2">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">ROUND</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">100</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> part <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> whole, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>);</span></code></pre></div></div>
+</div>
+<p>Notice that I didn’t specify data types for the parameters. DuckDB works them out when I use the macro.</p>
+<p>Now I can answer the business question: What percentage of total revenue does each category bring in?</p>
+<div id="9849e779" class="cell" data-execution_count="5">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb8-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb8-2">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>,</span>
+<span id="cb8-3">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">ROUND</span>(<span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(ext_price), <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> revenue,</span>
+<span id="cb8-4">    pct_of(</span>
+<span id="cb8-5">        <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(ext_price),</span>
+<span id="cb8-6">        (<span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(ext_price) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales)</span>
+<span id="cb8-7">    ) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> pct_of_revenue</span>
+<span id="cb8-8"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb8-9"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">GROUP</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span></span>
+<span id="cb8-10"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> revenue <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">DESC</span>;</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>┌──────────┬───────────┬────────────────┐
+│ category │  revenue  │ pct_of_revenue │
+│ varchar  │  double   │     double     │
+├──────────┼───────────┼────────────────┤
+│ Sweater  │  301716.0 │          52.92 │
+│ Socks    │ 169169.93 │          29.67 │
+│ Hat      │  99294.01 │          17.41 │
+└──────────┴───────────┴────────────────┘</code></pre>
+</div>
+</div>
+<p>Sweaters bring in more than half of the revenue. The query is also easier to read because the name <em>pct_of</em> tells you what’s being calculated.</p>
+<section id="keeping-business-rules-in-one-place" class="level3">
+<h3 data-anchor-id="keeping-business-rules-in-one-place">Keeping business rules in one place</h3>
+<p>Macros are also useful for definitions that people in a company need to agree on. Suppose the store calls an order <em>Large</em> if it’s worth at least $1,000, and <em>Medium</em> if it’s worth at least $500.</p>
+<div id="6f8f4594" class="cell" data-execution_count="6">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb10-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">CREATE</span> MACRO order_size(amount) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span></span>
+<span id="cb10-2">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">CASE</span></span>
+<span id="cb10-3">        <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHEN</span> amount <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&gt;=</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1000</span> <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">THEN</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'Large'</span></span>
+<span id="cb10-4">        <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHEN</span> amount <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&gt;=</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">500</span> <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">THEN</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'Medium'</span></span>
+<span id="cb10-5">        <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ELSE</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'Small'</span></span>
+<span id="cb10-6">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">END</span>;</span></code></pre></div></div>
+</div>
+<p>A business question I can answer is: How much revenue comes from each order size?</p>
+<div id="663b23c8" class="cell" data-execution_count="7">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb11-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb11-2">    order_size(ext_price) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">size</span>,</span>
+<span id="cb11-3">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">COUNT</span>(<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> orders,</span>
+<span id="cb11-4">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">ROUND</span>(<span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(ext_price), <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> revenue</span>
+<span id="cb11-5"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb11-6"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">GROUP</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">size</span></span>
+<span id="cb11-7"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> revenue <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">DESC</span>;</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>┌─────────┬────────┬───────────┐
+│  size   │ orders │  revenue  │
+│ varchar │ int64  │  double   │
+├─────────┼────────┼───────────┤
+│ Large   │    184 │ 243027.37 │
+│ Medium  │    282 │ 201766.94 │
+│ Small   │    534 │ 125385.63 │
+└─────────┴────────┴───────────┘</code></pre>
+</div>
+</div>
+<p>Only 184 of the 1,000 orders are large, yet they bring in the most revenue. If the store later decides that a large order starts at $1,200, I only have to change the macro. Every query that uses it will pick up the new rule.</p>
+</section>
+<section id="default-values" class="level3">
+<h3 data-anchor-id="default-values">Default values</h3>
+<p>You can give a parameter a default value with <code>:=</code>. The macro below calculates a discounted price, and the discount is 10% unless I say otherwise.</p>
+<div id="19e2edbb" class="cell" data-execution_count="8">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb13-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">CREATE</span> MACRO discounted(amount, pct <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:=</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">10</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span></span>
+<span id="cb13-2">    <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">ROUND</span>(amount <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> (<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> pct <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">100</span>), <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>);</span></code></pre></div></div>
+</div>
+<p>Let me answer this business question: What would our five biggest orders be worth after a 10% discount, and after a 25% discount?</p>
+<div id="edb9dd92" class="cell" data-execution_count="9">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb14" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb14-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb14-2">    sku,</span>
+<span id="cb14-3">    ext_price,</span>
+<span id="cb14-4">    discounted(ext_price) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> ten_pct_off,</span>
+<span id="cb14-5">    discounted(ext_price, pct <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:=</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">25</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> twenty_five_pct_off</span>
+<span id="cb14-6"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb14-7"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> ext_price <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">DESC</span></span>
+<span id="cb14-8"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">LIMIT</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">5</span>;</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>┌──────────┬───────────┬─────────────┬─────────────────────┐
+│   sku    │ ext_price │ ten_pct_off │ twenty_five_pct_off │
+│ varchar  │  double   │   double    │       double        │
+├──────────┼───────────┼─────────────┼─────────────────────┤
+│ AE-95093 │    1958.6 │     1762.74 │             1468.95 │
+│ QS-76400 │    1938.6 │     1744.74 │             1453.95 │
+│ IC-59308 │    1927.4 │     1734.66 │             1445.55 │
+│ GS-95639 │   1897.53 │     1707.78 │             1423.15 │
+│ ZC-07383 │    1880.8 │     1692.72 │              1410.6 │
+└──────────┴───────────┴─────────────┴─────────────────────┘</code></pre>
+</div>
+</div>
+<p>I could have written <code>discounted(ext_price, 25)</code> and gotten the same result. I prefer to include the parameter name because it tells the reader what 25 means.</p>
+</section>
+</section>
+<section id="table-macros" class="level2">
+<h2 data-anchor-id="table-macros">Table macros</h2>
+<p>A table macro returns a whole table instead of a single value. This is the type that feels most like a stored procedure. The only change in the syntax is the word <code>TABLE</code> after <code>AS</code>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb16" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb16-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">CREATE</span> MACRO macro_name(parameter1, parameter2) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TABLE</span></span>
+<span id="cb16-2">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">..</span>.;</span></code></pre></div></div>
+<p>Here’s the DuckDB version of the SQL Server procedure I showed you earlier. I’ve added a second parameter, <em>n</em>, to control how many customers are returned.</p>
+<div id="ad0631d5" class="cell" data-execution_count="10">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb17" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb17-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">CREATE</span> MACRO top_customers(cat, n <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:=</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">5</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TABLE</span></span>
+<span id="cb17-2">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb17-3">        account_name,</span>
+<span id="cb17-4">        <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">COUNT</span>(<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> orders,</span>
+<span id="cb17-5">        <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">ROUND</span>(<span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(ext_price), <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> revenue</span>
+<span id="cb17-6">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb17-7">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> cat</span>
+<span id="cb17-8">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">GROUP</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> account_name</span>
+<span id="cb17-9">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> revenue <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">DESC</span></span>
+<span id="cb17-10">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">LIMIT</span> n;</span></code></pre></div></div>
+</div>
+<p>Because it returns a table, I use it in the <code>FROM</code> clause. First question: Who are our top five customers for hats?</p>
+<div id="a1e6f17c" class="cell" data-execution_count="11">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb18" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb18-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> top_customers(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'Hat'</span>);</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>┌────────────────────────────┬────────┬─────────┐
+│        account_name        │ orders │ revenue │
+│          varchar           │ int64  │ double  │
+├────────────────────────────┼────────┼─────────┤
+│ Legros-Larson              │      2 │ 2743.07 │
+│ Wilderman Group            │      1 │  1749.0 │
+│ Douglas, Monahan and Beier │      1 │ 1595.81 │
+│ Kilback-Hettinger          │      1 │ 1575.36 │
+│ Treutel, Muller and O'Kon  │      1 │ 1513.34 │
+└────────────────────────────┴────────┴─────────┘</code></pre>
+</div>
+</div>
+<p>And who are our top three customers for sweaters?</p>
+<div id="b46f47a6" class="cell" data-execution_count="12">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb20" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb20-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> top_customers(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'Sweater'</span>, n <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:=</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span>);</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>┌────────────────────────────────┬────────┬─────────┐
+│          account_name          │ orders │ revenue │
+│            varchar             │ int64  │ double  │
+├────────────────────────────────┼────────┼─────────┤
+│ Hilll, Schultz and Braun       │      3 │ 3390.29 │
+│ McLaughlin, McKenzie and Kulas │      2 │ 2478.46 │
+│ Jacobs-Howell                  │      2 │ 2441.76 │
+└────────────────────────────────┴────────┴─────────┘</code></pre>
+</div>
+</div>
+<p>That’s two business questions answered with one line each.</p>
+<p>If you miss typing <code>EXEC</code> in SQL Server, DuckDB has a <code>CALL</code> statement that also runs a table macro. I’ll use it with a macro that reports sales between two dates.</p>
+<div id="cae96409" class="cell" data-execution_count="13">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb22" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb22-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">CREATE</span> MACRO sales_report(start_date, end_date) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TABLE</span></span>
+<span id="cb22-2">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb22-3">        <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>,</span>
+<span id="cb22-4">        <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">COUNT</span>(<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> orders,</span>
+<span id="cb22-5">        <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(quantity) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> units_sold,</span>
+<span id="cb22-6">        <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">ROUND</span>(<span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">SUM</span>(ext_price), <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> revenue</span>
+<span id="cb22-7">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb22-8">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">CAST</span>(<span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">date</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> <span class="dt" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">DATE</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BETWEEN</span> start_date <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AND</span> end_date</span>
+<span id="cb22-9">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">GROUP</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span></span>
+<span id="cb22-10">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> revenue <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">DESC</span>;</span></code></pre></div></div>
+</div>
+<p>Now I can ask: How did each category perform in the first quarter of 2014?</p>
+<div id="807054c6" class="cell" data-execution_count="14">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb23" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb23-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">CALL</span> sales_report(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'2014-01-01'</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'2014-03-31'</span>);</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>┌──────────┬────────┬────────────┬──────────┐
+│ category │ orders │ units_sold │ revenue  │
+│ varchar  │ int64  │   int128   │  double  │
+├──────────┼────────┼────────────┼──────────┤
+│ Sweater  │    127 │       1348 │ 73714.23 │
+│ Socks    │     79 │        859 │  43860.6 │
+│ Hat      │     30 │        352 │ 16265.49 │
+└──────────┴────────┴────────────┴──────────┘</code></pre>
+</div>
+</div>
+<p>For any other period, I only need to change the two dates.</p>
+</section>
+<section id="how-macros-differ-from-stored-procedures" class="level2">
+<h2 data-anchor-id="how-macros-differ-from-stored-procedures">How macros differ from stored procedures</h2>
+<p>Macros and stored procedures solve the same problem of reusing SQL, but they aren’t the same thing. Here’s how they compare:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th style="text-align: left;"></th>
+<th style="text-align: left;">Stored procedure in SQL Server</th>
+<th style="text-align: left;">Macro in DuckDB</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Has a name and parameters</td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;">Yes</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Can have default values</td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;">Yes</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Can run several statements</td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;">No, only one expression or query</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Can insert, update, or delete rows</td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;">No</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Can use variables, <code>IF</code> blocks, and loops</td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;">No</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Can be used inside a <code>SELECT</code> query</td>
+<td style="text-align: left;">No</td>
+<td style="text-align: left;">Yes</td>
+</tr>
+</tbody>
+</table>
+<p>Let me show you two of those differences.</p>
+<section id="a-macro-cant-change-your-data" class="level3">
+<h3 data-anchor-id="a-macro-cant-change-your-data">A macro can’t change your data</h3>
+<p>Suppose I want a macro that removes all the orders for a product. The query below fails to execute.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb25" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb25-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">CREATE</span> MACRO remove_product(product) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TABLE</span></span>
+<span id="cb25-2">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">DELETE</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb25-3">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> sku <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> product;</span></code></pre></div></div>
+<pre class="{txt}"><code>Parser Error:
+syntax error at or near "DELETE"
+
+LINE 2:     DELETE FROM sales
+            ^^^^^^</code></pre>
+<p>A macro can only read data. If you need to run several steps that change your tables, put them in a SQL script or call DuckDB from a language like Python.</p>
+</section>
+<section id="a-macro-can-be-part-of-a-bigger-query" class="level3">
+<h3 data-anchor-id="a-macro-can-be-part-of-a-bigger-query">A macro can be part of a bigger query</h3>
+<p>This is where macros have the advantage. In SQL Server, you can’t put a stored procedure in a <code>FROM</code> clause. A table macro belongs there, which means you can filter it, sort it, or join it to something else.</p>
+<p>Here’s a business question that takes advantage of this: Who is the top customer in each category?</p>
+<div id="b1fe92eb" class="cell" data-execution_count="15">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb27" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb27-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb27-2">    c.<span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>,</span>
+<span id="cb27-3">    t.account_name,</span>
+<span id="cb27-4">    t.revenue</span>
+<span id="cb27-5"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> (<span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">DISTINCT</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales) c,</span>
+<span id="cb27-6">    top_customers(c.<span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>, n <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:=</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>) t</span>
+<span id="cb27-7"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> t.revenue <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">DESC</span>;</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>┌──────────┬───────────────────────────────┬─────────┐
+│ category │         account_name          │ revenue │
+│ varchar  │            varchar            │ double  │
+├──────────┼───────────────────────────────┼─────────┤
+│ Sweater  │ Hilll, Schultz and Braun      │ 3390.29 │
+│ Hat      │ Legros-Larson                 │ 2743.07 │
+│ Socks    │ VonRueden, Ritchie and Reilly │ 2541.64 │
+└──────────┴───────────────────────────────┴─────────┘</code></pre>
+</div>
+</div>
+<p>DuckDB ran <em>top_customers</em> for each category and combined the results. This is a <a href="../../blog/lateral-joins-in-duckdb/index.html">lateral join</a>, and the macro hides most of the complexity.</p>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Note
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>SQL Server users may notice that this behavior is closer to an <em>inline table-valued function</em> than a stored procedure. That’s true. I compare macros to stored procedures because that’s what most people reach for when they want to save a query and reuse it.</p>
+</div>
+</div>
+</section>
+</section>
+<section id="watch-your-parameter-names" class="level2">
+<h2 data-anchor-id="watch-your-parameter-names">Watch your parameter names</h2>
+<p>You may have wondered why I named the parameter <em>cat</em> instead of <em>category</em>. Here’s what happens when a parameter has the same name as a column. This macro should count the orders in a category.</p>
+<div id="fe974f9a" class="cell" data-execution_count="16">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb29" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb29-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">CREATE</span> MACRO count_orders(<span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TABLE</span></span>
+<span id="cb29-2">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">COUNT</span>(<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> orders</span>
+<span id="cb29-3">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb29-4">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span>;</span></code></pre></div></div>
+</div>
+<p>How many hat orders do we have?</p>
+<div id="30a2587d" class="cell" data-execution_count="17">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb30" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb30-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> count_orders(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'Hat'</span>);</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>┌────────┐
+│ orders │
+│ int64  │
+├────────┤
+│   1000 │
+└────────┘</code></pre>
+</div>
+</div>
+<p>I got 1,000, which is every order in the table. DuckDB replaced both sides of the condition with my parameter, so the filter became <code>'Hat' = 'Hat'</code>. That’s always true, so nothing was filtered out.</p>
+<p>The fix is to give the parameter a different name. I’ll use <code>CREATE OR REPLACE</code> because the macro already exists.</p>
+<div id="2154983b" class="cell" data-execution_count="18">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb32" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb32-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">CREATE</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">OR</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">REPLACE</span> MACRO count_orders(cat) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">TABLE</span></span>
+<span id="cb32-2">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">COUNT</span>(<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span>) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AS</span> orders</span>
+<span id="cb32-3">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> sales</span>
+<span id="cb32-4">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">category</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> cat;</span></code></pre></div></div>
+</div>
+<div id="925687c8" class="cell" data-execution_count="19">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb33" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb33-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> count_orders(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'Hat'</span>);</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>┌────────┐
+│ orders │
+│ int64  │
+├────────┤
+│    177 │
+└────────┘</code></pre>
+</div>
+</div>
+<p>Now I get the correct answer, 177 orders.</p>
+<div class="callout callout-style-default callout-warning callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Warning
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>DuckDB won’t warn you about this mistake. Before you trust a new macro, compare its result with a regular query.</p>
+</div>
+</div>
+</section>
+<section id="managing-your-macros" class="level2">
+<h2 data-anchor-id="managing-your-macros">Managing your macros</h2>
+<p>After a while, you may forget which macros you’ve created. DuckDB keeps track of them, and you can list them with <code>duckdb_functions()</code>.</p>
+<div id="7f5ac24f" class="cell" data-execution_count="20">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb35" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb35-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">SELECT</span></span>
+<span id="cb35-2">    function_name,</span>
+<span id="cb35-3">    function_type,</span>
+<span id="cb35-4">    <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">parameters</span></span>
+<span id="cb35-5"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">FROM</span> duckdb_functions()</span>
+<span id="cb35-6"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">WHERE</span> function_type <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">IN</span> (<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'macro'</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'table_macro'</span>)</span>
+<span id="cb35-7">  <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">AND</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">NOT</span> internal</span>
+<span id="cb35-8"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">ORDER</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">BY</span> function_type, function_name;</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>┌───────────────┬───────────────┬────────────────────────┐
+│ function_name │ function_type │       parameters       │
+│    varchar    │    varchar    │       varchar[]        │
+├───────────────┼───────────────┼────────────────────────┤
+│ discounted    │ macro         │ [amount, pct]          │
+│ order_size    │ macro         │ [amount]               │
+│ pct_of        │ macro         │ [part, whole]          │
+│ count_orders  │ table_macro   │ [cat]                  │
+│ sales_report  │ table_macro   │ [start_date, end_date] │
+│ top_customers │ table_macro   │ [cat, n]               │
+└───────────────┴───────────────┴────────────────────────┘</code></pre>
+</div>
+</div>
+<p>The <code>NOT internal</code> condition hides the macros that come with DuckDB. If you also want to see the SQL behind each macro, add the <em>macro_definition</em> column.</p>
+<p>To delete a macro you no longer need, use <code>DROP MACRO</code>.</p>
+<div id="722daac9" class="cell" data-execution_count="21">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb37" style="background: #f1f3f5;"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb37-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">DROP</span> MACRO count_orders;</span></code></pre></div></div>
+</div>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Tip
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>If you’re connected to a database file, your macros are saved in it and will be there the next time you open it. If you only need a macro for the current session, use <code>CREATE TEMP MACRO</code>.</p>
+</div>
+</div>
+</section>
+<section id="what-to-remember" class="level2">
+<h2 data-anchor-id="what-to-remember">What to remember</h2>
+<p>A macro is a saved piece of SQL with a name and parameters. Use a scalar macro when you want a single value, such as a percentage or a label. Use a table macro when you want a whole result set, such as a report.</p>
+<p>Since DuckDB doesn’t have stored procedures at present, macros are the natural choice for SQL you run again and again. Just remember that they can only read data, not change it. And never give a parameter the same name as a column.</p>
+<p>Learn more ways to answer business questions with SQL in my book <a href="https://leanpub.com/effective-duckdb">Effective DuckDB, on Leanpub</a>.</p>
+
+
+</section>
+
+ ]]></description>
+  <category>sql</category>
+  <category>data analysis</category>
+  <guid>https://www.conterval.com/blog/macros-in-duckdb/</guid>
+  <pubDate>Thu, 31 Dec 2026 06:00:00 GMT</pubDate>
+</item>
 <item>
   <title>Understanding all and any in duckdb</title>
   <dc:creator>Joram Mutenge</dc:creator>
@@ -19049,184 +20192,6 @@ font-style: inherit;"> %B, %Y'</span>),)</span>
   <category>100DaysOfPolars</category>
   <guid>https://www.conterval.com/blog/format-dates-in-polars/</guid>
   <pubDate>Tue, 23 Dec 2025 06:00:00 GMT</pubDate>
-</item>
-<item>
-  <title>From JSON to tabular data with polars</title>
-  <dc:creator>Joram Mutenge</dc:creator>
-  <link>https://www.conterval.com/blog/json-to-tabular-data/</link>
-  <description><![CDATA[ 
-
-
-
-
-
-<p>JSON data obtained through an API call can be nested at multiple levels, making it difficult to analyze. Fortunately, Polars can read JSON data at multiple levels, ensuring that the data is fully un-nested. Below is some JSON data to load into a dataframe.</p>
-<div id="c42569e3" class="cell" data-execution_count="1">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1">data <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> [</span>
-<span id="cb1-2">    {</span>
-<span id="cb1-3">        <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"id"</span>: <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>,</span>
-<span id="cb1-4">        <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"name"</span>: <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"Dan Humphrey"</span>,</span>
-<span id="cb1-5">        <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"fitness"</span>: {<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"height"</span>: <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">180</span>, <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"weight"</span>: <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">85</span>},</span>
-<span id="cb1-6">    },</span>
-<span id="cb1-7">    {</span>
-<span id="cb1-8">        <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"id"</span>: <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span>,</span>
-<span id="cb1-9">        <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"name"</span>: <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"Blair Waldolf"</span>,</span>
-<span id="cb1-10">        <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"fitness"</span>: {<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"height"</span>: <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">155</span>, <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"weight"</span>: <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">58</span>},</span>
-<span id="cb1-11">    }</span>
-<span id="cb1-12">]</span></code></pre></div></div>
-</div>
-<section id="read-data-at-level-zero" class="level2">
-<h2 data-anchor-id="read-data-at-level-zero">Read data at level zero</h2>
-<p>We can start by unnesting the first level. This will return a three-column dataframe:</p>
-<div id="4b30460d" class="cell" data-execution_count="2">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">import</span> polars <span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">as</span> pl</span>
-<span id="cb2-2"></span>
-<span id="cb2-3">pl.json_normalize(data, max_level<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>)</span></code></pre></div></div>
-<div class="cell-output cell-output-display" data-execution_count="2">
-<div><style>
-.dataframe > thead > tr,
-.dataframe > tbody > tr {
-  text-align: right;
-  white-space: pre-wrap;
-}
-</style>
-<small>shape: (2, 3)</small>
-<table class="dataframe caption-top table table-sm table-striped small" data-border="1">
-<thead>
-<tr class="header">
-<th data-quarto-table-cell-role="th">id</th>
-<th data-quarto-table-cell-role="th">name</th>
-<th data-quarto-table-cell-role="th">fitness</th>
-</tr>
-<tr class="even">
-<td>i64</td>
-<td>str</td>
-<td>str</td>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>1</td>
-<td>"Dan Humphrey"</td>
-<td>"{"height": 180, "weight": 85}"</td>
-</tr>
-<tr class="even">
-<td>2</td>
-<td>"Blair Waldolf"</td>
-<td>"{"height": 155, "weight": 58}"</td>
-</tr>
-</tbody>
-</table>
-</div>
-</div>
-</div>
-</section>
-<section id="read-data-at-level-one" class="level2">
-<h2 data-anchor-id="read-data-at-level-one">Read data at level one</h2>
-<p>Some nested data remains in the <em>fitness</em> column. We can unnest it by increasing the level by 1:</p>
-<div id="06eaec12" class="cell" data-execution_count="3">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1">pl.json_normalize(data, max_level<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>)</span></code></pre></div></div>
-<div class="cell-output cell-output-display" data-execution_count="3">
-<div><style>
-.dataframe > thead > tr,
-.dataframe > tbody > tr {
-  text-align: right;
-  white-space: pre-wrap;
-}
-</style>
-<small>shape: (2, 4)</small>
-<table class="dataframe caption-top table table-sm table-striped small" data-border="1">
-<thead>
-<tr class="header">
-<th data-quarto-table-cell-role="th">id</th>
-<th data-quarto-table-cell-role="th">name</th>
-<th data-quarto-table-cell-role="th">fitness.height</th>
-<th data-quarto-table-cell-role="th">fitness.weight</th>
-</tr>
-<tr class="even">
-<td>i64</td>
-<td>str</td>
-<td>i64</td>
-<td>i64</td>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>1</td>
-<td>"Dan Humphrey"</td>
-<td>180</td>
-<td>85</td>
-</tr>
-<tr class="even">
-<td>2</td>
-<td>"Blair Waldolf"</td>
-<td>155</td>
-<td>58</td>
-</tr>
-</tbody>
-</table>
-</div>
-</div>
-</div>
-<p>Discover even more ways to use Polars in my <a href="https://www.udemy.com/course/analyzing-data-with-polars-in-python/">Polars course</a>.</p>
-
-
-</section>
-
- ]]></description>
-  <category>100DaysOfPolars</category>
-  <guid>https://www.conterval.com/blog/json-to-tabular-data/</guid>
-  <pubDate>Mon, 22 Dec 2025 06:00:00 GMT</pubDate>
 </item>
 </channel>
 </rss>

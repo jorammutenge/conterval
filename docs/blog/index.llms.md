@@ -2,6 +2,12 @@
 
 Thoughts and practical notes on data and AI.
 
+### [Macros in duckdb](../blog/macros-in-duckdb/index.llms.md)
+
+[Write a query once and reuse it by name](../blog/macros-in-duckdb/index.llms.md)
+
+2026-12-31
+
 ### [Understanding all and any in duckdb](../blog/all-and-any-in-duckdb/index.llms.md)
 
 [Compare one value against many](../blog/all-and-any-in-duckdb/index.llms.md)
